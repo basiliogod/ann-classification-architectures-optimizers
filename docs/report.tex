@@ -1,0 +1,150 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[portuguese]{babel}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{listings}
+\usepackage{subcaption}
+\usepackage{url}
+
+
+\usepackage[hidelinks]{hyperref}
+
+
+\begin{document}
+
+\title{}
+
+\author{\IEEEauthorblockN{Guilherme Basílio - 2100123}
+\IEEEauthorblockA{\textit{Faculdade de Ciências Exatas e da Engenharia} \\
+\textit{Universidade da Madeira}\\
+Funchal, Portugal \\
+2100123@student.uma.pt}
+\and
+\IEEEauthorblockN{Carlos Santos - 2128623}
+\IEEEauthorblockA{\textit{Faculdade de Ciências Exatas e da Engenharia} \\
+\textit{Universidade da Madeira}\\
+Funchal, Portugal \\
+2128623@student.uma.pt}
+}
+
+\maketitle
+
+\begin{abstract}
+
+\end{abstract}
+
+\begin{IEEEkeywords}
+
+\end{IEEEkeywords}
+
+\section{Introdução}
+
+\section{Metodologia}
+
+\subsection{Aquisição de Dados e Inspeção Inicial}
+\label{subsec:data_acquisition}
+
+Os dois conjuntos de dados do repositório UCI foram importados através de funções dedicadas na biblioteca \texttt{ann\_lib.py} (\texttt{load\_bank} e \texttt{load\_ctg}) e submetidos a uma rotina de inspeção inicial (\texttt{inspect\_bank} e \texttt{inspect\_ctg}) antes de qualquer transformação.
+
+\subsubsection{Bank Marketing (\texttt{bank.csv})}
+O conjunto \textit{Bank Marketing} corresponde a uma amostra aleatória de $10\%$ do ficheiro completo (\texttt{bank-full.csv}), totalizando $N = 4\,521$ registos de contactos telefónicos de campanhas de marketing direto de uma instituição bancária portuguesa, sem linhas duplicadas ou valores \texttt{NaN} explícitos. O problema é de classificação binária, sendo o alvo \texttt{y} a subscrição de um depósito a prazo (\texttt{yes} ou \texttt{no}). Verifica-se um forte desbalanceamento: $4\,000$ observações pertencem à classe negativa (\texttt{no}, $88{,}48\%$) e apenas $521$ à classe positiva (\texttt{yes}, $11{,}52\%$).
+
+As $16$ variáveis de entrada dividem-se em $7$ numéricas e $9$ categóricas (Tabela~\ref{tab:bank_vars}):
+\begin{itemize}
+    \item \textbf{Dados do cliente:} \texttt{age} (anos, $[19, 87]$), \texttt{job} ($12$ categorias profissionais), \texttt{marital} (\texttt{married}, \texttt{single}, \texttt{divorced}), \texttt{education} ($4$ níveis), \texttt{default} (crédito em incumprimento: \texttt{yes}/\texttt{no}), \texttt{balance} (saldo médio anual em euros, $[-3\,313, 71\,188]$~€), \texttt{housing} (crédito habitação: \texttt{yes}/\texttt{no}) e \texttt{loan} (crédito pessoal: \texttt{yes}/\texttt{no}).
+    \item \textbf{Último contacto da campanha atual:} \texttt{contact} (meio de comunicação, $3$ categorias), \texttt{day} (dia do mês, $[1, 31]$), \texttt{month} ($12$ meses do ano) e \texttt{duration} (duração da chamada em segundos, $[4, 3\,025]$~s). Em conformidade com a documentação UCI do ficheiro \texttt{bank.csv} (ao contrário de \texttt{bank-additional}), a variável \texttt{day} representa o dia numérico do mês e não o dia da semana. A variável \texttt{duration} é excluída do treino principal por só ser conhecida após o término da chamada.
+    \item \textbf{Histórico de campanhas:} \texttt{campaign} (contactos na campanha atual, $[1, 50]$), \texttt{pdays} (dias desde o contacto anterior, $[-1, 871]$~dias), \texttt{previous} (contactos anteriores, $[0, 25]$) e \texttt{poutcome} (resultado da campanha anterior, $4$ categorias).
+\end{itemize}
+
+A inspeção revelou dois padrões relevantes de valores omissos ocultos: (i) a categoria textual \texttt{``unknown''} ocorre em \texttt{poutcome} ($3\,705$ registos, $81{,}95\%$), \texttt{contact} ($1\,324$, $29{,}29\%$), \texttt{education} ($187$, $4{,}14\%$) e \texttt{job} ($38$, $0{,}84\%$); e (ii) o valor sentinela $\texttt{pdays} = -1$ surge exatamente nos mesmos $3\,705$ registos ($81{,}95\%$) em que $\texttt{poutcome} = \texttt{``unknown''}$, indicando clientes nunca contactados anteriormente.
+
+\begin{table}[H]
+\caption{Descrição das variáveis do conjunto \textit{Bank Marketing} (\texttt{bank.csv}, $N = 4\,521$).}
+\label{tab:bank_vars}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Variável} & \textbf{Tipo} & \textbf{Unid. / Domínio} & \textbf{Observações / Omissos} \\
+\midrule
+\texttt{age}       & Num. & Anos ($[19, 87]$)         & Idade do cliente \\
+\texttt{job}       & Cat. & $12$ categorias           & $38$ \texttt{"unknown"} ($0{,}84\%$) \\
+\texttt{marital}   & Cat. & $3$ categorias            & \texttt{married}, \texttt{single}, \texttt{divorced} \\
+\texttt{education} & Cat. & $4$ níveis                & $187$ \texttt{"unknown"} ($4{,}14\%$) \\
+\texttt{default}   & Bin. & \texttt{yes} / \texttt{no}& Crédito em incumprimento \\
+\texttt{balance}   & Num. & Euros ($[-3313, 71188]$)  & Saldo médio anual \\
+\texttt{housing}   & Bin. & \texttt{yes} / \texttt{no}& Crédito habitação \\
+\texttt{loan}      & Bin. & \texttt{yes} / \texttt{no}& Crédito pessoal \\
+\texttt{contact}   & Cat. & $3$ meios                 & $1\,324$ \texttt{"unknown"} ($29{,}29\%$) \\
+\texttt{day}       & Num. & Dia mês ($[1, 31]$)       & Último contacto \\
+\texttt{month}     & Cat. & $12$ meses                & \texttt{jan}-\texttt{dec} \\
+\texttt{duration}  & Num. & Seg. ($[4, 3025]$)        & Excluída no treino principal \\
+\texttt{campaign}  & Num. & Contagem ($[1, 50]$)      & Contactos na campanha atual \\
+\texttt{pdays}     & Num. & Dias ($[-1, 871]$)        & $3\,705$ com $-1$ ($81{,}95\%$) \\
+\texttt{previous}  & Num. & Contagem ($[0, 25]$)      & Contactos anteriores \\
+\texttt{poutcome}  & Cat. & $4$ estados               & $3\,705$ \texttt{"unknown"} ($81{,}95\%$) \\
+\midrule
+\texttt{y} (alvo)  & Bin. & \texttt{yes} / \texttt{no}& \texttt{no}: $88{,}48\%$ | \texttt{yes}: $11{,}52\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Cardiotocography (\texttt{CTG.xls})}
+O conjunto \textit{Cardiotocography} foi extraído da folha \texttt{Data} do ficheiro \texttt{CTG.xls}. A tabela bruta continha $2\,129$ linhas, incluindo $3$ linhas finais sem alvo (uma linha completamente vazia e duas linhas de resumo/totais), as quais foram removidas programaticamente, resultando em $N = 2\,126$ observações válidas e isentas de valores \texttt{NaN}.
+
+O problema consiste na classificação multiclasse do estado fetal (\texttt{NSP}), definido por consenso de três obstetras em três níveis:
+\begin{itemize}
+    \item \textbf{Classe 1 (\textit{Normal}):} $1\,655$ observações ($77{,}85\%$);
+    \item \textbf{Classe 2 (\textit{Suspect}):} $295$ observações ($13{,}88\%$);
+    \item \textbf{Classe 3 (\textit{Pathologic}):} $176$ observações ($8{,}28\%$).
+\end{itemize}
+
+Foram selecionadas estritamente as $21$ variáveis numéricas extraídas dos sinais de frequência cardíaca fetal (FHR) e contrações uterinas (UC): frequência basal \texttt{LB} (bpm, $[106, 160]$); taxas de acelerações (\texttt{AC}), movimentos fetais (\texttt{FM}), contrações uterinas (\texttt{UC}) e desacelerações ligeiras (\texttt{DL}), severas (\texttt{DS}) e prolongadas (\texttt{DP}) por segundo; percentagem e média de variabilidade anormal de curto prazo (\texttt{ASTV}, $[12, 87]\%$; \texttt{MSTV}, $[0{,}2, 7{,}0]$~s) e de longo prazo (\texttt{ALTV}, $[0, 91]\%$; \texttt{MLTV}, $[0{,}0, 50{,}7]$~s); métricas do histograma FHR (\texttt{Width}, \texttt{Min}, \texttt{Max}, \texttt{Nmax}, \texttt{Nzeros}, \texttt{Mode}, \texttt{Mean}, \texttt{Median}, \texttt{Variance}) e tendência do histograma (\texttt{Tendency} $\in \{-1, 0, 1\}$).
+
+Todas as colunas identificadoras e auxiliares presentes na folha de cálculo, incluindo os marcadores temporais (\texttt{b}, \texttt{e}), as contagens brutas não normalizadas, os $10$ indicadores morfológicos binários (\texttt{A}-\texttt{SUSP}) e a classificação morfológica de $10$ classes (\texttt{CLASS}), foram descartadas do conjunto de entrada para evitar \textit{data leakage} sobre o alvo. A verificação de integridade detetou $16$ linhas duplicadas no espaço das $21$ variáveis de entrada ($14$ partilham o mesmo rótulo \texttt{NSP} e $2$ apresentam rótulos distintos), bem como o facto de os $2\,126$ segmentos provirem de apenas $352$ gravações clínicas únicas (\texttt{FileName} na folha \texttt{Raw Data}), aspeto analisado na partição dos dados.
+
+
+\subsection{Análise Exploratória dos Dados}
+
+
+\subsection{Pré-processamento e Feature Engineering}
+
+
+\subsection{Particionamento dos Dados}
+
+
+\subsection{Implementação, Conversão e Verificação}
+
+
+\subsection{Ajuste de Hiperparâmetros}
+
+
+\subsection{Experimentos Finais}
+
+\subsection{Estudo de Desequilíbrio}
+
+\section{Resultados}
+
+
+\section{Discussão}
+
+
+\section{Conclusão}
+
+
+\begin{thebibliography}{00}
+
+\bibitem{b1} F. R. S. Mendonça e F. M. R. M. F. Dias, ``Artificial Neural Networks - Assignment 3 (2026/27): Classification task: network architectures and training algorithms in Python, '' Faculdade de Ciências Exatas e da Engenharia, Universidade da Madeira, Funchal, Portugal, 2026.
+
+\end{thebibliography}
+
+\end{document}

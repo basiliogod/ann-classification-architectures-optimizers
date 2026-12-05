@@ -4,3 +4,9 @@ __pycache__/
 .ipynb_checkpoints/
 results/*.npz
 results/*.pkl
+docs/*.aux
+docs/*.log
+docs/*.out
+docs/*.fls
+docs/*.gz
+docs/*.fdb_latexmk
