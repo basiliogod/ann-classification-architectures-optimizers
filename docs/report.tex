@@ -114,6 +114,84 @@ Todas as colunas identificadoras e auxiliares presentes na folha de cálculo, in
 
 
 \subsection{Análise Exploratória dos Dados}
+\label{subsec:eda}
+
+A análise exploratória dos dados (EDA) foi conduzida através das funções \texttt{eda\_bank} e \texttt{eda\_ctg}, produzindo resumos gráficos e estatísticos das distribuições univariadas, relações por classe, correlações lineares e valores extremos.
+
+\subsubsection{Bank Marketing}
+A análise das variáveis categóricas e das taxas de subscrição (Figuras~\ref{fig:eda_bank_rates} e~\ref{fig:eda_bank_cats}) evidencia uma forte heterogeneidade entre perfis de clientes e períodos de campanha, face à taxa média global de subscrição de $11{,}52\%$:
+\begin{itemize}
+    \item \textbf{Perfil sociodemográfico e financeiro:} As categorias de reformados (\texttt{retired}, $23{,}48\%$) e estudantes (\texttt{student}, $22{,}62\%$) apresentam mais do dobro da taxa média de adesão, enquanto os trabalhadores operários (\texttt{blue-collar}) registam a menor taxa ($7{,}29\%$). Clientes sem crédito à habitação (\texttt{housing = no}, $15{,}34\%$) ou sem crédito pessoal (\texttt{loan = no}, $12{,}48\%$) subscrevem quase duas vezes mais do que aqueles com encargos creditícios ($8{,}60\%$ e $6{,}22\%$, respetivamente).
+    \item \textbf{Sazonalidade e canal de contacto:} O mês de maio concentra o maior volume de chamadas ($1\,398$ contactos), mas regista a menor taxa de sucesso ($6{,}65\%$). Em contraste, meses de menor volume fora do verão exibem taxas muito elevadas, nomeadamente outubro ($46{,}25\%$), dezembro ($45{,}00\%$), março ($42{,}86\%$) e setembro ($32{,}69\%$). Os contactos por telemóvel (\texttt{cellular}, $14{,}36\%$) e telefone fixo (\texttt{telephone}, $14{,}62\%$) superam largamente os registos com canal desconhecido (\texttt{unknown}, $4{,}61\%$).
+    \item \textbf{Histórico de campanhas e valor sentinela \texttt{pdays}:} Clientes com sucesso numa campanha anterior (\texttt{poutcome = success}) atingem $64{,}34\%$ de subscrição, contra apenas $9{,}10\%$ nos clientes sem contacto prévio (\texttt{poutcome = unknown} / $\texttt{pdays} = -1$).
+\end{itemize}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{../outputs/eda_bank_target_unk_rates.png}
+    \caption{Distribuição da variável alvo (\texttt{y}), frequência da categoria \texttt{"unknown"} e taxa de subscrição por categoria no conjunto \textit{Bank Marketing} (a linha tracejada indica a média global de $11{,}52\%$).}
+    \label{fig:eda_bank_rates}
+\end{figure*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{../outputs/eda_bank_cat_bars.png}
+    \caption{Distribuição de frequências absolutas das nove variáveis categóricas do conjunto \textit{Bank Marketing}.}
+    \label{fig:eda_bank_cats}
+\end{figure*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{../outputs/eda_bank_num_hist_box.png}
+    \caption{Histogramas globais (linha superior) e distribuição condicional por classe através de \textit{boxplots} (linha inferior; escala \textit{symlog} em \texttt{balance}, \texttt{duration} e \texttt{pdays}) para as sete variáveis numéricas do conjunto \textit{Bank Marketing}.}
+    \label{fig:eda_bank_num}
+\end{figure*}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.92\columnwidth]{../outputs/eda_bank_corr.png}
+    \caption{Matriz de correlação de Pearson entre as variáveis numéricas do conjunto \textit{Bank Marketing}.}
+    \label{fig:eda_bank_corr}
+\end{figure}
+
+No domínio numérico (Figuras~\ref{fig:eda_bank_num} e~\ref{fig:eda_bank_corr}), observam-se três aspetos estruturais: (i) \textbf{assimetria e \textit{outliers}}, com \texttt{balance} ($506$ \textit{outliers} segundo o critério $1{,}5\times\text{IQR}$, $11{,}19\%$, atingindo $71\,188$~€), \texttt{duration} ($330$, $7{,}30\%$) e \texttt{campaign} ($318$, $7{,}03\%$) fortemente enviesados à direita; (ii) \textbf{separação por classe}, onde \texttt{duration} apresenta medianas claramente superiores na classe \texttt{yes}, confirmando o seu poder discriminativo \textit{post-hoc} e justificando a sua exclusão no treino realista; e (iii) \textbf{baixa colinearidade}, com correlações de Pearson $|r| < 0{,}17$ entre quase todos os pares, exceto entre \texttt{pdays} e \texttt{previous} ($r = +0{,}58$), ambas dominadas pelos $3\,705$ registos ($81{,}95\%$) sem contacto anterior.
+
+\subsubsection{Cardiotocography}
+Para o conjunto CTG (Figuras~\ref{fig:eda_ctg_hist}, \ref{fig:eda_ctg_box}, \ref{fig:eda_ctg_corr} e~\ref{fig:eda_ctg_pair}), a análise revela padrões clínicos e estatísticos bem definidos:
+\begin{itemize}
+    \item \textbf{Grupos de variáveis fortemente correlacionadas ($|r| \ge 0{,}65$):} A matriz de correlação $21 \times 21$ evidencia dois blocos principais de colinearidade. O primeiro corresponde às medidas de tendência central da frequência cardíaca fetal, onde \texttt{Mean}, \texttt{Median}, \texttt{Mode} e \texttt{LB} exibem correlações positivas elevadas entre $+0{,}71$ e $+0{,}95$ (\texttt{Mean} $\leftrightarrow$ \texttt{Median}: $r = +0{,}948$; \texttt{Mode} $\leftrightarrow$ \texttt{Median}: $r = +0{,}933$). O segundo bloco reflete a geometria e dispersão do histograma FHR, onde a largura \texttt{Width} se correlaciona fortemente com o mínimo \texttt{Min} ($r = -0{,}899$), o número de picos \texttt{Nmax} ($r = +0{,}747$), o máximo \texttt{Max} ($r = +0{,}691$) e a variabilidade de curto prazo \texttt{MSTV} ($r = +0{,}661$).
+    \item \textbf{Poder discriminativo por classe:} Os \textit{boxplots} e o \textit{pairplot} demonstram que a percentagem de variabilidade anormal de curto e longo prazo (\texttt{ASTV}, \texttt{ALTV}), as desacelerações prolongadas (\texttt{DP}) e a média/mediana da FHR separam eficazmente os fetos normais dos casos suspeitos e patológicos. Em particular, registos patológicos (\texttt{NSP = 3}) concentram valores elevados de \texttt{ASTV}, \texttt{ALTV} e \texttt{DP}, acompanhados de descida acentuada em \texttt{Mean} e \texttt{Median}.
+    \item \textbf{Assimetria e \textit{outliers}:} Variáveis de contagem esparsa como \texttt{Nzeros} ($502$ \textit{outliers} IQR, $23{,}61\%$), movimentos fetais \texttt{FM} ($310$, $14{,}58\%$) e \texttt{ALTV} ($309$, $14{,}53\%$) apresentam mediana nula e caudas longas associadas a eventos clínicos específicos, pelo que devem ser preservadas e normalizadas sem remoção.
+\end{itemize}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{../outputs/eda_ctg_target_and_hist.png}
+    \caption{Distribuição das três classes do estado fetal (\texttt{NSP}) e histogramas das $21$ variáveis de entrada do conjunto \textit{Cardiotocography}.}
+    \label{fig:eda_ctg_hist}
+\end{figure*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{../outputs/eda_ctg_boxplots_by_class.png}
+    \caption{Distribuição das $21$ variáveis de entrada por classe do estado fetal (\texttt{N}: Normal, \texttt{S}: Suspect, \texttt{P}: Pathologic) no conjunto \textit{Cardiotocography}.}
+    \label{fig:eda_ctg_box}
+\end{figure*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.82\textwidth]{../outputs/eda_ctg_corr.png}
+    \caption{Matriz de correlação de Pearson entre as $21$ variáveis numéricas do conjunto \textit{Cardiotocography}.}
+    \label{fig:eda_ctg_corr}
+\end{figure*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.95\textwidth]{../outputs/eda_ctg_pairplot.png}
+    \caption{Diagrama de dispersão (\textit{pairplot}) de seis variáveis discriminativas selecionadas (\texttt{ASTV}, \texttt{ALTV}, \texttt{MSTV}, \texttt{DP}, \texttt{AC} e \texttt{Mean}) coloridas por classe do estado fetal.}
+    \label{fig:eda_ctg_pair}
+\end{figure*}
+
 
 
 \subsection{Pré-processamento e Feature Engineering}
