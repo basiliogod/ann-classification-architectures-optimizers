@@ -395,3 +395,307 @@ def eda_ctg(X_df: pd.DataFrame, y_ser: pd.Series, fig_dir: str) -> dict:
     plt.close(g.figure)
 
     return {"corr_mat": corr_mat, "strong_pairs": strong_pairs, "outliers": outlier_summary}
+
+
+# STEP 3 & STEP 4
+
+def stratified_split_indices(y: np.ndarray,ratios: tuple[float, float, float] = (0.70, 0.15, 0.15),seed: int = 42) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """
+    Calcula índices para partição estratificada (treino / validação / teste)
+    preservando as proporções de cada classe em todos os subconjuntos.
+
+    Parâmetros:
+        - y : np.ndarray (vetor 1D com rótulos inteiros 0..K-1)
+        - ratios : tuple (proporções de treino, validação, teste)
+        - seed : int (seed fixa para reprodutibilidade)
+    Retorna:
+        - idx_tr, idx_va, idx_te : tuple de np.ndarray (índices inteiros)
+    """
+    rng = np.random.default_rng(seed)
+    classes = np.unique(y)
+
+    tr_list, va_list, te_list = [], [], []
+    for c in classes:
+        c_idx = np.where(y == c)[0]
+        c_idx = rng.permutation(c_idx)
+        n_c = len(c_idx)
+
+        n_tr = int(round(ratios[0] * n_c))
+        n_va = int(round(ratios[1] * n_c))
+
+        tr_list.append(c_idx[:n_tr])
+        va_list.append(c_idx[n_tr:n_tr + n_va])
+        te_list.append(c_idx[n_tr + n_va:])
+
+    idx_tr = rng.permutation(np.concatenate(tr_list))
+    idx_va = rng.permutation(np.concatenate(va_list))
+    idx_te = rng.permutation(np.concatenate(te_list))
+    return idx_tr, idx_va, idx_te
+
+
+def compute_class_weights(y_tr: np.ndarray, num_classes: int) -> np.ndarray:
+    """
+    Calcula os pesos de classe w_c = n / (K * n_c) exclusivamente no treino.
+
+    Parâmetros:
+        - y_tr : np.ndarray (rótulos inteiros 0..K-1 no conjunto de treino)
+        - num_classes : int (número total de classes K)
+    Retorna:
+        - weights : np.ndarray (vetor float64 de tamanho K)
+    """
+    n_total = len(y_tr)
+    weights = np.zeros(num_classes, dtype=np.float64)
+    for c in range(num_classes):
+        n_c = np.sum(y_tr == c)
+        weights[c] = n_total / (num_classes * max(1, n_c))
+    return weights
+
+
+def prepare_bank_data(df: pd.DataFrame,ratios: tuple[float, float, float] = (0.70, 0.15, 0.15),seed: int = 42,include_duration: bool = False) -> dict:
+    """
+    Executa a partição estratificada (Step 4) e o pré-processamento completo (Step 3)
+    do dataset Bank Marketing, ajustando todas as estatísticas APENAS no treino.
+
+    Transformações aplicadas:
+      - Alvo y: 'yes' -> 1.0, 'no' -> 0.0 (float64, shape (N, 1)).
+      - Exclusão de 'duration' por omissão (conhecida apenas após a chamada).
+      - Tratamento de pdays = -1: criação de indicador binário 'prev_contacted' (pdays != -1)
+        e substituição de -1 por 0 antes da normalização.
+      - Transformação de assimetria: signed log1p em 'balance' e log1p em 'campaign',
+        'previous' (e 'duration' se incluída).
+      - Binárias ('default', 'housing', 'loan'): mapeamento 'yes' -> 1.0, 'no' -> 0.0.
+      - Categóricas nominais ('job', 'marital', 'education', 'contact', 'month', 'poutcome'):
+        manutenção de 'unknown' como categoria explícita e One-Hot Encoding ajustado
+        apenas nas categorias vistas no treino (categorias novas -> vetor zero).
+      - Normalização Z-score aplicada apenas às colunas numéricas contínuas com média/std do treino.
+
+    Parâmetros:
+        - df : pd.DataFrame (DataFrame devolvido por load_bank)
+        - ratios : tuple (proporções 70/15/15)
+        - seed : int (seed fixa)
+        - include_duration : bool (False para modelo realista; True para estudo opcional)
+    Retorna:
+        - data : dict (matrizes X_tr, Y_tr, X_va, Y_va, X_te, Y_te, nomes das features, pesos e índices)
+    """
+    y_all = (df["y"].values == "yes").astype(np.int64)
+    idx_tr, idx_va, idx_te = stratified_split_indices(y_all, ratios=ratios, seed=seed)
+
+    def _extract_raw_blocks(sub_df: pd.DataFrame) -> tuple[np.ndarray, list[str]]:
+        # 1. Numéricas com tratamento de pdays=-1 e mitigação de assimetria
+        age = sub_df["age"].values.astype(np.float64)
+        bal = sub_df["balance"].values.astype(np.float64)
+        bal_log = np.sign(bal) * np.log1p(np.abs(bal))
+        day = sub_df["day"].values.astype(np.float64)
+        camp_log = np.log1p(sub_df["campaign"].values.astype(np.float64))
+
+        pdays_raw = sub_df["pdays"].values.astype(np.float64)
+        prev_contacted = (pdays_raw != -1.0).astype(np.float64)
+        pdays_clean = np.where(pdays_raw == -1.0, 0.0, pdays_raw)
+        prev_log = np.log1p(sub_df["previous"].values.astype(np.float64))
+
+        cols = [age, bal_log, day, camp_log, pdays_clean, prev_log]
+        names = ["age", "signed_log_balance", "day", "log_campaign", "pdays_clean", "log_previous"]
+
+        if include_duration:
+            dur_log = np.log1p(sub_df["duration"].values.astype(np.float64))
+            cols.append(dur_log)
+            names.append("log_duration")
+
+        # Indicadores binários diretos (não escalados por Z-score para preservar {0, 1})
+        bin_cols = ["default", "housing", "loan"]
+        bin_arrays = [prev_contacted]
+        bin_names = ["prev_contacted"]
+        for bc in bin_cols:
+            bin_arrays.append((sub_df[bc].values == "yes").astype(np.float64))
+            bin_names.append(f"{bc}_yes")
+
+        X_num = np.column_stack(cols)
+        X_bin = np.column_stack(bin_arrays)
+        return X_num, X_bin, names, bin_names
+
+    X_num_tr, X_bin_tr, num_names, bin_names = _extract_raw_blocks(df.iloc[idx_tr])
+    X_num_va, X_bin_va, _, _ = _extract_raw_blocks(df.iloc[idx_va])
+    X_num_te, X_bin_te, _, _ = _extract_raw_blocks(df.iloc[idx_te])
+
+    # Z-score ajustado exclusivamente no conjunto de treino
+    num_mean = np.mean(X_num_tr, axis=0)
+    num_std = np.std(X_num_tr, axis=0)
+    num_std[num_std == 0.0] = 1.0
+
+    X_num_tr_sc = (X_num_tr - num_mean) / num_std
+    X_num_va_sc = (X_num_va - num_mean) / num_std
+    X_num_te_sc = (X_num_te - num_mean) / num_std
+
+    # One-Hot Encoding ajustado exclusivamente nas categorias vistas no treino
+    ohe_cols = ["job", "marital", "education", "contact", "month", "poutcome"]
+    learned_categories = {}
+    ohe_names = []
+    for col in ohe_cols:
+        cats = sorted(df.iloc[idx_tr][col].unique().tolist())
+        learned_categories[col] = cats
+        for cat in cats:
+            ohe_names.append(f"{col}_{cat}")
+
+    def _encode_ohe(sub_df: pd.DataFrame) -> np.ndarray:
+        """
+        Codifica as colunas categóricas em One-Hot Encoding, usando apenas as categorias aprendidas no treino.
+
+        Parâmetros:
+            - sub_df : pd.DataFrame (subconjunto de treino, validação ou teste)
+        Retorna:
+            - np.ndarray (matriz 2D com codificação OHE)
+        """
+        blocks = []
+        for col in ohe_cols:
+            cats = learned_categories[col]
+            vals = sub_df[col].values
+            mat = np.zeros((len(sub_df), len(cats)), dtype=np.float64)
+            for j, cat in enumerate(cats):
+                mat[:, j] = (vals == cat).astype(np.float64)
+            blocks.append(mat)
+        return np.hstack(blocks)
+
+    X_ohe_tr = _encode_ohe(df.iloc[idx_tr])
+    X_ohe_va = _encode_ohe(df.iloc[idx_va])
+    X_ohe_te = _encode_ohe(df.iloc[idx_te])
+
+    X_tr = np.hstack([X_num_tr_sc, X_bin_tr, X_ohe_tr]).astype(np.float64)
+    X_va = np.hstack([X_num_va_sc, X_bin_va, X_ohe_va]).astype(np.float64)
+    X_te = np.hstack([X_num_te_sc, X_bin_te, X_ohe_te]).astype(np.float64)
+
+    Y_tr = y_all[idx_tr].reshape(-1, 1).astype(np.float64)
+    Y_va = y_all[idx_va].reshape(-1, 1).astype(np.float64)
+    Y_te = y_all[idx_te].reshape(-1, 1).astype(np.float64)
+
+    class_weights = compute_class_weights(y_all[idx_tr], num_classes=2)
+
+    return {
+        "X_tr": X_tr, "Y_tr": Y_tr, "y_tr_int": y_all[idx_tr],
+        "X_va": X_va, "Y_va": Y_va, "y_va_int": y_all[idx_va],
+        "X_te": X_te, "Y_te": Y_te, "y_te_int": y_all[idx_te],
+        "idx_tr": idx_tr, "idx_va": idx_va, "idx_te": idx_te,
+        "feature_names": num_names + bin_names + ohe_names,
+        "learned_categories": learned_categories,
+        "scaler": {"mean": num_mean, "std": num_std},
+        "class_weights": class_weights,
+        "task": "binary"
+    }
+
+
+def prepare_ctg_data(X_df: pd.DataFrame,y_ser: pd.Series,meta_df: pd.DataFrame,ratios: tuple[float, float, float] = (0.70, 0.15, 0.15),seed: int = 42) -> dict:
+    """
+    Executa a partição estratificada (Step 4) e a normalização Z-score (Step 3)
+    do dataset Cardiotocography (21 features numéricas), ajustando estatísticas
+    exclusivamente no treino e verificando a sobreposição de gravações (FileName).
+
+    Parâmetros:
+        - X_df : pd.DataFrame (2126 x 21 features numéricas)
+        - y_ser : pd.Series (rótulos inteiros {0, 1, 2})
+        - meta_df : pd.DataFrame (metadados com coluna FileName)
+        - ratios : tuple (proporções 70/15/15)
+        - seed : int (seed fixa)
+    Retorna:
+        - data : dict (matrizes X_tr, Y_tr_onehot, X_va, Y_va_onehot, X_te, Y_te_onehot, pesos, leakage info)
+    """
+    X_all = X_df.values.astype(np.float64)
+    y_all = y_ser.values.astype(np.int64)
+    idx_tr, idx_va, idx_te = stratified_split_indices(y_all, ratios=ratios, seed=seed)
+
+    # Normalização Z-score calculada exclusivamente no treino
+    x_mean = np.mean(X_all[idx_tr], axis=0)
+    x_std = np.std(X_all[idx_tr], axis=0)
+    x_std[x_std == 0.0] = 1.0
+
+    X_tr = ((X_all[idx_tr] - x_mean) / x_std).astype(np.float64)
+    X_va = ((X_all[idx_va] - x_mean) / x_std).astype(np.float64)
+    X_te = ((X_all[idx_te] - x_mean) / x_std).astype(np.float64)
+
+    def _to_onehot(y_int: np.ndarray, k: int = 3) -> np.ndarray:
+        """
+        Converte rótulos inteiros 0..K-1 em codificação One-Hot (matriz N x K).
+
+        Parâmetros:
+            - y_int : np.ndarray (vetor 1D com rótulos inteiros)
+            - k : int (número de classes K)
+        Retorna:
+            - np.ndarray (matriz 2D com codificação One-Hot)
+        """
+        oh = np.zeros((len(y_int), k), dtype=np.float64)
+        oh[np.arange(len(y_int)), y_int] = 1.0
+        return oh
+
+    Y_tr = _to_onehot(y_all[idx_tr], 3)
+    Y_va = _to_onehot(y_all[idx_va], 3)
+    Y_te = _to_onehot(y_all[idx_te], 3)
+
+    # Análise de data leakage por gravação (FileName) entre subconjuntos
+    files_tr = set(meta_df.iloc[idx_tr]["FileName"])
+    files_va = set(meta_df.iloc[idx_va]["FileName"])
+    files_te = set(meta_df.iloc[idx_te]["FileName"])
+
+    leakage_info = {
+        "unique_files_total": int(meta_df["FileName"].nunique()),
+        "files_tr": len(files_tr),
+        "files_va": len(files_va),
+        "files_te": len(files_te),
+        "overlap_tr_va": len(files_tr.intersection(files_va)),
+        "overlap_tr_te": len(files_tr.intersection(files_te)),
+        "pct_te_files_in_tr": 100.0 * len(files_tr.intersection(files_te)) / max(1, len(files_te))
+    }
+
+    class_weights = compute_class_weights(y_all[idx_tr], num_classes=3)
+
+    return {
+        "X_tr": X_tr, "Y_tr": Y_tr, "y_tr_int": y_all[idx_tr],
+        "X_va": X_va, "Y_va": Y_va, "y_va_int": y_all[idx_va],
+        "X_te": X_te, "Y_te": Y_te, "y_te_int": y_all[idx_te],
+        "idx_tr": idx_tr, "idx_va": idx_va, "idx_te": idx_te,
+        "feature_names": list(X_df.columns),
+        "scaler": {"mean": x_mean, "std": x_std},
+        "class_weights": class_weights,
+        "leakage_info": leakage_info,
+        "task": "multiclass"
+    }
+
+
+def print_split_summary(data: dict, dataset_name: str, class_labels: list[str]) -> None:
+    """
+    Imprime a tabela de distribuição de classes nos conjuntos de treino, validação e teste,
+    bem como o número de features resultantes e os pesos de classe calculados no treino.
+
+    Parâmetros:
+        - data : dict (dicionário devolvido por prepare_bank_data ou prepare_ctg_data)
+        - dataset_name : str (nome do dataset, ex: "Bank Marketing" ou "Cardiotocography")
+        - class_labels : list[str] (rótulos das classes, ex: ["No", "Yes"] ou ["Normal", "Suspect", "Pathologic"])
+    Retorna:
+        - None (imprime diretamente no console)
+    """
+    print("=" * 88)
+    print(f" PARTIÇÃO ESTRATIFICADA (70/15/15) E PRÉ-PROCESSAMENTO: {dataset_name}")
+    print("=" * 88)
+    print(f"Dimensão final das entradas (d) : {data['X_tr'].shape[1]} features")
+    print(f"Pesos de classe (treino)        : {np.round(data['class_weights'], 4)}\n")
+
+    print(f"{'Classe':<18} | {'Treino (70%)':>16} | {'Validação (15%)':>16} | {'Teste (15%)':>16} | {'Total':>8}")
+    print("-" * 88)
+    y_tr, y_va, y_te = data["y_tr_int"], data["y_va_int"], data["y_te_int"]
+    for c_idx, c_name in enumerate(class_labels):
+        n_tr = int(np.sum(y_tr == c_idx))
+        n_va = int(np.sum(y_va == c_idx))
+        n_te = int(np.sum(y_te == c_idx))
+        n_tot = n_tr + n_va + n_te
+        print(f"{c_name:<18} | {n_tr:4d} ({100*n_tr/len(y_tr):5.2f}%) | "
+              f"{n_va:4d} ({100*n_va/len(y_va):5.2f}%) | "
+              f"{n_te:4d} ({100*n_te/len(y_te):5.2f}%) | {n_tot:8d}")
+    print("-" * 88)
+    print(f"{'Total':<18} | {len(y_tr):4d} (100.0%) | {len(y_va):4d} (100.0%) | {len(y_te):4d} (100.0%) | "
+          f"{len(y_tr)+len(y_va)+len(y_te):8d}")
+
+    if "leakage_info" in data:
+        lk = data["leakage_info"]
+        print(f"\n[Análise de Leakage - Gravações FileName]")
+        print(f"  Gravações únicas totais : {lk['unique_files_total']} "
+              f"(Treino: {lk['files_tr']}, Val: {lk['files_va']}, Teste: {lk['files_te']})")
+        print(f"  Gravações do Teste também presentes no Treino : {lk['overlap_tr_te']} "
+              f"({lk['pct_te_files_in_tr']:.1f}% das gravações de teste)")
+    print("=" * 88 + "\n")
