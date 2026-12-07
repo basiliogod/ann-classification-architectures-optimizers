@@ -8,6 +8,7 @@
 \usepackage{graphicx}
 \usepackage{textcomp}
 \usepackage{xcolor}
+\usepackage{multirow}
 \usepackage{booktabs}
 \usepackage{float}
 \usepackage{listings}
@@ -195,9 +196,55 @@ Para o conjunto CTG (Figuras~\ref{fig:eda_ctg_hist}, \ref{fig:eda_ctg_box}, \ref
 
 
 \subsection{Pré-processamento e Feature Engineering}
+\label{subsec:preprocessing}
 
+Para prevenir qualquer \textit{data leakage}, todas as estatísticas de normalização (médias e desvios padrão), listas de categorias conhecidas e pesos de classe foram estimados exclusivamente sobre o subconjunto de treino ($70\%$) e posteriormente aplicados aos conjuntos de validação e teste. A mesma representação vetorial de entrada foi mantida rigorosamente idêntica entre todas as arquiteturas e algoritmos de cada problema.
+
+\subsubsection{Bank Marketing ($d = 48$ variáveis)}
+O pré-processamento do conjunto \textit{Bank Marketing} (\texttt{prepare\_bank\_data}) incluiu as seguintes decisões justificadas:
+\begin{itemize}
+    \item \textbf{Exclusão de \texttt{duration}:} A duração da última chamada foi removida do vetor de entrada principal por ser uma variável \textit{post-hoc}, indisponível antes da realização do contacto telefónico. Foi preparada uma segunda variante com $d = 49$ variáveis (incluindo $\log(1+\texttt{duration})$) para quantificar o seu impacto num estudo adicional.
+    \item \textbf{Tratamento do valor sentinela $\texttt{pdays} = -1$:} Como $-1$ codifica uma condição qualitativa (cliente nunca contactado anteriormente, $81{,}95\%$ dos registos) e não uma duração contínua, criou-se o indicador binário $\texttt{prev\_contacted} = \mathbb{I}(\texttt{pdays} \neq -1)$ e substituiu-se $-1$ por $0$ antes da normalização, evitando distorções na escala linear dos dias decorridos.
+    \item \textbf{Mitigação de assimetria:} As variáveis fortemente enviesadas à direita foram comprimidas através de transformações logarítmicas: $\operatorname{sgn}(x)\ln(1+\vert{}x\vert{})$ para \texttt{balance} (preservando os saldos negativos até $-3\,313$~€) e $\ln(1+x)$ para \texttt{campaign} e \texttt{previous}.
+    \item \textbf{Codificação de variáveis categóricas e \texttt{``unknown''}:} Os rótulos \texttt{``unknown''} foram preservados como categorias explícitas em vez de imputados, dado o seu elevado valor informativo demonstrado na análise exploratória (por exemplo, $\texttt{contact} = \texttt{``unknown''}$ apresenta taxa de subscrição de apenas $4{,}61\%$). As variáveis binárias (\texttt{default}, \texttt{housing}, \texttt{loan}) foram codificadas em $\{0, 1\}$, enquanto as seis variáveis nominais (\texttt{job}, \texttt{marital}, \texttt{education}, \texttt{contact}, \texttt{month}, \texttt{poutcome}) foram convertidas via \textit{One-Hot Encoding} ajustado apenas às categorias observadas no treino; eventuais categorias inéditas na validação ou teste são mapeadas para vetores nulos sem gerar erro.
+    \item \textbf{Normalização:} As seis variáveis numéricas contínuas foram padronizadas via \textit{Z-score} ($\mu = 0$, $\sigma = 1$), mantendo os indicadores binários em $\{0, 1\}$, perfazendo $d = 48$ entradas. Os pesos de classe calculados no treino são $w_0 = 0{,}5652$ (\texttt{no}) e $w_1 = 4{,}3356$ (\texttt{yes}).
+\end{itemize}
+
+\subsubsection{Cardiotocography ($d = 21$ variáveis)}
+Para o conjunto \textit{Cardiotocography} (\texttt{prepare\_ctg\_data}), utilizaram-se estritamente as $21$ variáveis numéricas extraídas dos sinais FHR e UC, descartando identificadores e colunas auxiliares (\texttt{CLASS}). Todas as observações e valores extremos clínicos foram preservados, aplicando-se a padronização \textit{Z-score} com médias e desvios padrão calculados apenas no treino. O alvo multiclasse \texttt{NSP} foi codificado em representação \textit{one-hot} de $K = 3$ dimensões, resultando nos pesos de classe $w_0 = 0{,}4280$ (\textit{Normal}), $w_1 = 2{,}4061$ (\textit{Suspect}) e $w_2 = 4{,}0298$ (\textit{Pathologic}).
 
 \subsection{Particionamento dos Dados}
+\label{subsec:partitioning}
+
+Ambos os conjuntos foram divididos de forma fixa na proporção $70\% / 15\% / 15\%$ (treino, validação e teste) através de amostragem aleatória estratificada (\texttt{stratified\_split\_indices}, com seed $42$), preservando as proporções das classes em todos os subconjuntos (Tabela~\ref{tab:splits}). A fixação destas partições garante que toda a variabilidade observada entre as $30$ repetições experimentais decorre exclusivamente da inicialização dos pesos e da permutação dos \textit{mini-batches}.
+
+\begin{table}[htbp]
+\centering
+\caption{Distribuição das observações por classe nos subconjuntos estratificados ($70\% / 15\% / 15\%$).}
+\label{tab:splits}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llrrrr}
+\toprule
+\textbf{Dataset} & \textbf{Classe} & \textbf{Treino} & \textbf{Validação} & \textbf{Teste} & \textbf{Total} \\
+\midrule
+\multirow{2}{*}{\textbf{Bank}} & $0$: \texttt{no} & $2\,800$ ($88{,}47\%$) & $600$ ($88{,}50\%$) & $600$ ($88{,}50\%$) & $4\,000$ \\
+ & $1$: \texttt{yes} & $365$ ($11{,}53\%$) & $78$ ($11{,}50\%$) & $78$ ($11{,}50\%$) & $521$ \\
+\midrule
+\multirow{3}{*}{\textbf{CTG}} & $0$: \textit{Normal} & $1\,158$ ($77{,}87\%$) & $248$ ($77{,}99\%$) & $249$ ($77{,}57\%$) & $1\,655$ \\
+ & $1$: \textit{Suspect} & $206$ ($13{,}85\%$) & $44$ ($13{,}84\%$) & $45$ ($14{,}02\%$) & $295$ \\
+ & $2$: \textit{Pathologic} & $123$ ($8{,}27\%$) & $26$ ($8{,}18\%$) & $27$ ($8{,}41\%$) & $176$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Variabilidade nas Classes Minoritárias e Adequação da Partição}
+Devido ao forte desbalanceamento, os subconjuntos de validação e teste contêm um número reduzido de exemplos positivos ou clínicos críticos: apenas $78$ casos \texttt{yes} no \textit{Bank}, e apenas $44$--$45$ casos \textit{Suspect} e $26$--$27$ casos \textit{Pathologic} no \textit{CTG}. Consequentemente, as estimativas de \textit{precision}, \textit{recall} e F1 destas classes sofrem elevada variância discreta. No conjunto de teste do \textit{CTG}, cada observação patológica mal classificada altera o \textit{recall} da classe em $1/27 \approx 3{,}70\%$ ($1/78 \approx 1{,}28\%$ no \textit{Bank}), justificando a realização de $30$ execuções independentes para estabilizar a avaliação estatística.
+
+Adicionalmente, embora a partição aleatória estratificada constitua o protocolo padrão do estudo, ela apresenta limitações estruturais relevantes em ambos os domínios:
+\begin{itemize}
+    \item \textbf{Bank Marketing:} Os registos originais provêm de campanhas ordenadas cronologicamente entre maio de 2008 e novembro de 2010 e não possuem identificador único de cliente. Uma partição aleatória mistura períodos económicos distintos (fuga temporal) e pode distribuir múltiplos contactos ao mesmo cliente entre treino e teste.
+    \item \textbf{Cardiotocography:} A verificação através do identificador \texttt{FileName} da folha \texttt{Raw Data} revelou que os $2\,126$ segmentos pertencem a apenas $352$ gravações clínicas únicas ($336$ representadas no treino, $181$ na validação e $170$ no teste). Das $170$ gravações presentes no conjunto de teste, $160$ ($94{,}1\%$) possuem também outros segmentos no conjunto de treino. Esta sobreposição intra-gravação facilita a generalização para padrões fisiológicos específicos do mesmo feto, tornando o desempenho estimado no teste mais otimista do que o esperado numa partição agrupada por paciente (\textit{Group Split}).
+\end{itemize}
 
 
 \subsection{Implementação, Conversão e Verificação}
