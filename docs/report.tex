@@ -295,6 +295,63 @@ Todas as métricas de avaliação, matriz de confusão, \textit{precision}, \tex
 
 
 \subsection{Ajuste de Hiperparâmetros}
+\label{subsec:tuning}
+
+O ajuste da taxa de aprendizagem ($\eta$) dos otimizadores estocásticos (\textit{Mini-batch Gradient Descent} e Adam) foi realizado exclusivamente sobre o conjunto de validação, separadamente para cada problema e arquitetura (\texttt{tune\_learning\_rates}). O tamanho do \textit{mini-batch} foi fixado em $B = 32$ para ambos os algoritmos, equilibrando variância estocástica e eficiência computacional.
+
+\subsubsection{Protocolo de Pesquisa e Critério de Seleção}
+Avaliou-se uma grelha logarítmica de $7$ valores espaçados uniformemente em escala logarítmica entre $10^{-4}$ e $10^{0}$ ($\eta \in \{1{,}00\times 10^{-4},\, 4{,}64\times 10^{-4},\, 2{,}15\times 10^{-3},\, 1{,}00\times 10^{-2},\, 4{,}64\times 10^{-2},\, 2{,}15\times 10^{-1},\, 1{,}00\}$). Esta amplitude permite acomodar tanto passos conservadores exigidos pela normalização adaptativa de momentos do Adam como passos mais elevados necessários ao \textit{Mini-batch GD} na minimização da entropia cruzada. Para cada configuração, executaram-se $5$ repetições independentes de $80$ épocas utilizando as seeds $101$ a $105$, estritamente disjuntas das sementes $1$ a $30$ reservadas para a avaliação final, prevenindo qualquer enviesamento na seleção.
+
+O critério de seleção adotado foi a \textbf{mediana da entropia cruzada mínima obtida na validação} ao longo das $5$ repetições (Figuras~\ref{fig:tuning_bank} e~\ref{fig:tuning_ctg}). A escolha da mediana da \textit{cross-entropy} justifica-se por duas razões: (i) trata-se de uma regra de pontuação estritamente própria (\textit{strictly proper scoring rule}) que avalia diretamente a calibração probabilística sem depender do limiar de decisão, e (ii) a mediana garante robustez contra eventuais execuções divergentes em taxas de aprendizagem elevadas.
+
+\begin{table}[htbp]
+\centering
+\caption{Taxas de aprendizagem ($\eta$) selecionadas na validação ($B = 32$, mediana de $5$ repetições em $80$ épocas).}
+\label{tab:tuning_results}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{llrrr}
+\toprule
+\textbf{Dataset} & \textbf{Arquitetura} & \textbf{Otimizador} & \textbf{$\eta$ Ótimo} & \textbf{Med.\ Val CE} \\
+\midrule
+\multirow{6}{*}{\textbf{Bank}} & \multirow{2}{*}{A (\textit{Reference})} & Mini-batch GD & $2{,}154 \times 10^{-1}$ & $0{,}3185$ \\
+ & & Adam & $1{,}000 \times 10^{-2}$ & $0{,}3157$ \\
+\cmidrule(lr){2-5}
+ & \multirow{2}{*}{B (\textit{Wide})} & Mini-batch GD & $2{,}154 \times 10^{-1}$ & $0{,}3163$ \\
+ & & Adam & $2{,}154 \times 10^{-3}$ & $0{,}3175$ \\
+\cmidrule(lr){2-5}
+ & \multirow{2}{*}{C (\textit{Deep})} & Mini-batch GD & $4{,}642 \times 10^{-2}$ & $0{,}3180$ \\
+ & & Adam & $2{,}154 \times 10^{-3}$ & $0{,}3214$ \\
+\midrule
+\multirow{6}{*}{\textbf{CTG}} & \multirow{2}{*}{A (\textit{Reference})} & Mini-batch GD & $2{,}154 \times 10^{-1}$ & $0{,}1860$ \\
+ & & Adam & $2{,}154 \times 10^{-3}$ & $0{,}2108$ \\
+\cmidrule(lr){2-5}
+ & \multirow{2}{*}{B (\textit{Wide})} & Mini-batch GD & $4{,}642 \times 10^{-2}$ & $0{,}1828$ \\
+ & & Adam & $4{,}642 \times 10^{-4}$ & $0{,}2521$ \\
+\cmidrule(lr){2-5}
+ & \multirow{2}{*}{C (\textit{Deep})} & Mini-batch GD & $4{,}642 \times 10^{-2}$ & $0{,}1860$ \\
+ & & Adam & $2{,}154 \times 10^{-3}$ & $0{,}2108$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Os resultados da Tabela~\ref{tab:tuning_results} evidenciam padrões consistentes: o Adam requer taxas de aprendizagem aproximadamente uma a duas ordens de grandeza inferiores às do \textit{Mini-batch GD} ($\eta \in [4{,}64\times 10^{-4},\, 1{,}00\times 10^{-2}]$ contra $\eta \in [4{,}64\times 10^{-2},\, 2{,}15\times 10^{-1}]$), devido ao reescalonamento adaptativo pela raiz do segundo momento do gradiente. Além disso, arquiteturas mais largas (B) ou mais profundas (C) exigem passos ligeiramente mais moderados para evitar oscilações na validação.
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=\textwidth]{../outputs/tuning_bank.png}
+\caption{Curvas de ajuste da taxa de aprendizagem ($\eta$) na validação para o conjunto \textit{Bank Marketing} ($B = 32$, mediana de $5$ repetições em $80$ épocas). Os pontos destacados assinalam o $\eta$ ótimo selecionado para cada arquitetura.}
+\label{fig:tuning_bank}
+\end{figure*}
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=\textwidth]{../outputs/tuning_ctg.png}
+\caption{Curvas de ajuste da taxa de aprendizagem ($\eta$) na validação para o conjunto \textit{Cardiotocography} ($B = 32$, mediana de $5$ repetições em $80$ épocas). Os pontos destacados assinalam o $\eta$ ótimo selecionado para cada arquitetura.}
+\label{fig:tuning_ctg}
+\end{figure*}
+
+\subsubsection{Configuração do Otimizador BFGS}
+Por ser um método Quasi-Newton determinístico (\textit{full-batch}) que aproxima a inversa da matriz Hessiana, o BFGS não utiliza uma taxa de aprendizagem fixa. Em cada iteração, o comprimento de passo $\alpha$ é determinado dinamicamente através de uma pesquisa linear com condições de \textbf{Wolfe forte} (\textit{Strong Wolfe}, \texttt{line\_search\_wolfe}), parametrizada com constante de decréscimo suficiente de Armijo $c_1 = 10^{-4}$, constante de curvatura $c_2 = 0{,}9$ e um limite máximo de $15$ avaliações por pesquisa linear. O processo de otimização termina antecipadamente caso se verifique convergência estacionária ($\|\mathbf{g}\|_\infty \le 10^{-6}$), estagnação do passo ($\|\mathbf{s}\|_2 < 10^{-8}$) ou variação desprezável da função de custo ($|\Delta \mathcal{L}| < 10^{-9}$), respeitando em qualquer caso o orçamento máximo de \textit{epoch-equivalents}.
 
 
 \subsection{Experimentos Finais}
