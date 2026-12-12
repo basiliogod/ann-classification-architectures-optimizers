@@ -3,6 +3,7 @@ import pandas as pd
 import os
 import matplotlib.pyplot as plt
 import seaborn as sns
+import time
 
 # Lista das 21 features do dataset Cardiotocography (CTG)
 CTG_FEATURES = [
@@ -1166,3 +1167,474 @@ def verify_metrics_against_sklearn(y_true: np.ndarray,y_prob: np.ndarray,task: s
     }
     max_diff = float(max(diffs.values()))
     return {"max_diff": max_diff, "diffs": diffs, "ours": m_ours}
+
+# STEP 6
+def train_gd(theta0: np.ndarray,layers: list[int],X_tr: np.ndarray,Y_tr: np.ndarray,X_va: np.ndarray,Y_va: np.ndarray,task: str,opts: dict,sample_weights: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+    """
+    Mini-batch Gradient Descent com seleção do melhor modelo pela menor cross-entropy de validação.
+
+    Parâmetros:
+        - theta0 : np.ndarray (vetor 1D com parâmetros iniciais)
+        - layers : list[int] (lista de dimensões das camadas)
+        - X_tr : np.ndarray (matriz de treino N x d_in)
+        - Y_tr : np.ndarray (matriz de rótulos de treino N x 1 para binary; N x K para multiclass)
+        - X_va : np.ndarray (matriz de validação M x d_in)
+        - Y_va : np.ndarray (matriz de rótulos de validação M x 1 para binary; M x K para multiclass)
+        - task : str (tipo de tarefa: 'binary' ou 'multiclass')
+        - opts : dict (dicionário de opções: 'lr', 'batch_size', 'max_epochs', 'eval_every', 'eval_tr', 'seed')
+        - sample_weights : np.ndarray | None (vetor de pesos de amostra N x 1; se None, assume pesos iguais)
+    Retorna:
+        - best_theta : np.ndarray (vetor 1D com os parâmetros do melhor modelo)
+        - hist : dict (histórico de treino e validação, perdas e tempos)
+    """
+    t_start = time.perf_counter()
+    theta = theta0.copy()
+    N = X_tr.shape[0]
+    B = int(opts["batch_size"])
+    lr = float(opts["lr"])
+    max_epochs = int(opts["max_epochs"])
+    eval_every = int(opts.get("eval_every", 1))
+    eval_tr = bool(opts.get("eval_tr", True))
+
+    rng = np.random.default_rng(int(opts["seed"]) + 1000)
+
+    tr_loss = np.zeros(max_epochs, dtype=np.float64)
+    va_loss = np.zeros(max_epochs, dtype=np.float64)
+    epoch_eq = np.arange(1, max_epochs + 1, dtype=np.float64)
+
+    # Avaliação inicial no ponto de partida (época 0)
+    curr_va, _ = loss_grad(theta, layers, X_va, Y_va, task=task)
+    best_va_loss = curr_va
+    best_theta = theta.copy()
+    curr_tr = 0.0
+    if eval_tr:
+        curr_tr, _ = loss_grad(theta, layers, X_tr, Y_tr, task=task, sample_weights=sample_weights)
+
+    for ep in range(max_epochs):
+        perm = rng.permutation(N)
+        X_shuf = X_tr[perm]
+        Y_shuf = Y_tr[perm]
+        w_shuf = sample_weights[perm] if sample_weights is not None else None
+
+        for start_idx in range(0, N, B):
+            end_idx = min(start_idx + B, N)
+            w_batch = w_shuf[start_idx:end_idx] if w_shuf is not None else None
+            _, g = loss_grad(
+                theta, layers,
+                X_shuf[start_idx:end_idx],
+                Y_shuf[start_idx:end_idx],
+                task=task,
+                sample_weights=w_batch
+            )
+            theta -= lr * g
+
+        if ((ep + 1) % eval_every == 0) or (ep + 1 == max_epochs):
+            curr_va, _ = loss_grad(theta, layers, X_va, Y_va, task=task)
+            if np.isfinite(curr_va) and curr_va < best_va_loss:
+                best_va_loss = curr_va
+                best_theta = theta.copy()
+
+            if eval_tr:
+                curr_tr, _ = loss_grad(theta, layers, X_tr, Y_tr, task=task, sample_weights=sample_weights)
+
+        tr_loss[ep] = curr_tr
+        va_loss[ep] = curr_va
+
+    hist = {
+        "tr_loss": tr_loss,
+        "va_loss": va_loss,
+        "epoch_eq": epoch_eq,
+        "best_va_loss": float(best_va_loss),
+        "grad_evals": max_epochs,
+        "elapsed_time": float(time.perf_counter() - t_start),
+    }
+    return best_theta, hist
+
+def line_search_wolfe(theta: np.ndarray,p: np.ndarray,f0: float,g0: np.ndarray,layers: list[int],X: np.ndarray,Y: np.ndarray,task: str,rem_evals: int,opts: dict,sample_weights: np.ndarray | None = None) -> tuple[float, float, np.ndarray, int]:
+    """
+    Pesquisa linear de Wolfe forte (Strong Wolfe) para o algoritmo BFGS.
+
+    Parâmetros:
+        - theta : np.ndarray (vetor 1D com parâmetros atuais)
+        - p : np.ndarray (direção de descida)
+        - f0 : float (valor da função de perda atual)
+        - g0 : np.ndarray (gradiente atual)
+        - layers : list[int] (lista de dimensões das camadas)
+        - X : np.ndarray (matriz de treino N x d_in)   
+        - Y : np.ndarray (matriz de rótulos de treino N x 1 para binary; N x K para multiclass)
+        - task : str (tipo de tarefa: 'binary' ou 'multiclass')
+        - rem_evals : int (número máximo de avaliações restantes) 
+        - opts : dict (dicionário de opções: 'wolfe_c1', 'wolfe_c2', 'max_ls_evals')
+        - sample_weights : np.ndarray | None (vetor de pesos de amostra N x 1; se None, assume pesos iguais)
+    Retorna:
+        - alpha : float (passo ótimo encontrado)
+        - f_new : float (valor da função de perda no novo ponto)
+        - g_new : np.ndarray (gradiente no novo ponto)
+        - evals : int (número de avaliações de função realizadas)
+    """
+    c1 = float(opts.get("wolfe_c1", 1e-4))
+    c2 = float(opts.get("wolfe_c2", 0.9))
+    max_ls_cfg = int(opts.get("max_ls_evals", 15))
+
+    alpha = 1.0
+    alpha_low = 0.0
+    alpha_high = np.inf
+    dg0 = float(np.dot(p, g0))
+    evals = 0
+
+    f_new = f0
+    g_new = g0
+    f_prev = f0
+
+    max_ls = min(max_ls_cfg, max(1, rem_evals))
+
+    for k in range(1, max_ls + 1):
+        f_try, g_try = loss_grad(theta + alpha * p, layers, X, Y, task=task, sample_weights=sample_weights)
+        evals += 1
+        f_new = f_try
+        g_new = g_try
+
+        if not np.isfinite(f_try) or not np.all(np.isfinite(g_try)):
+            alpha_high = alpha
+            alpha = 0.5 * (alpha_low + alpha_high)
+            continue
+
+        dg_try = float(np.dot(p, g_try))
+
+        if (f_try > f0 + c1 * alpha * dg0) or (k > 1 and f_try >= f_prev):
+            alpha_high = alpha
+            alpha = 0.5 * (alpha_low + alpha_high)
+        else:
+            if abs(dg_try) <= -c2 * dg0:
+                return alpha, f_new, g_new, evals
+            if dg_try >= 0.0:
+                alpha_high = alpha
+            else:
+                alpha_low = alpha
+            if np.isinf(alpha_high):
+                alpha = 2.0 * alpha
+            else:
+                alpha = 0.5 * (alpha_low + alpha_high)
+
+        f_prev = f_try
+
+    return alpha, f_new, g_new, evals
+
+def train_bfgs(theta0: np.ndarray,layers: list[int],X_tr: np.ndarray,Y_tr: np.ndarray,X_va: np.ndarray,Y_va: np.ndarray,task: str,opts: dict,sample_weights: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+    """
+    Treina a rede neuronal com BFGS (Quasi-Newton full-batch) e pesquisa linear de Strong Wolfe.
+    Cada avaliação completa de gradiente no treino equivale a 1 epoch-equivalent.
+
+    Parâmetros:
+        - theta0 : np.ndarray (vetor 1D com parâmetros iniciais)
+        - layers : list[int] (lista de dimensões das camadas)
+        - X_tr : np.ndarray (matriz de treino N x d_in)
+        - Y_tr : np.ndarray (matriz de rótulos de treino N x 1 para binary; N x K para multiclass)
+        - X_va : np.ndarray (matriz de validação M x d_in)
+        - Y_va : np.ndarray (matriz de rótulos de validação M x 1 para binary; M x K para multiclass)
+        - task : str (tipo de tarefa: 'binary' ou 'multiclass')
+        - opts : dict (dicionário de opções: 'max_epochs', 'gtol', 'stol', 'ftol', 'wolfe_c1', 'wolfe_c2', 'max_ls_evals')
+        - sample_weights : np.ndarray | None (vetor de pesos de amostra N x 1; se None, assume pesos iguais)
+    Retorna:
+        - best_theta : np.ndarray (vetor 1D com os parâmetros do melhor modelo)
+        - hist : dict (histórico de treino e validação, perdas, gradientes e tempos)
+    """
+    t_start = time.perf_counter()
+    theta = theta0.copy()
+    n_params = len(theta)
+    H = np.eye(n_params, dtype=np.float64)
+
+    max_evals = int(opts["max_epochs"])
+    gtol = float(opts.get("gtol", 1e-6))
+    stol = float(opts.get("stol", 1e-8))
+    ftol = float(opts.get("ftol", 1e-9))
+
+    f, g = loss_grad(theta, layers, X_tr, Y_tr, task=task, sample_weights=sample_weights)
+    evals = 1
+
+    tr_loss = np.zeros(max_evals + 1, dtype=np.float64)
+    va_loss = np.zeros(max_evals + 1, dtype=np.float64)
+    epoch_eq = np.zeros(max_evals + 1, dtype=np.float64)
+    rec_idx = 0
+
+    va_curr, _ = loss_grad(theta, layers, X_va, Y_va, task=task)
+    best_va_loss = va_curr
+    best_theta = theta.copy()
+
+    tr_loss[rec_idx] = f
+    va_loss[rec_idx] = va_curr
+    epoch_eq[rec_idx] = evals
+
+    while evals < max_evals:
+        if np.max(np.abs(g)) <= gtol:
+            break
+
+        p = -H @ g
+        if np.dot(p, g) >= 0.0:
+            H = np.eye(n_params, dtype=np.float64)
+            p = -g
+
+        alpha, f_new, g_new, ls_evals = line_search_wolfe(
+            theta, p, f, g, layers, X_tr, Y_tr, task, max_evals - evals, opts, sample_weights=sample_weights
+        )
+        evals += ls_evals
+
+        s = alpha * p
+        y_vec = g_new - g
+        ys = float(np.dot(s, y_vec))
+
+        theta = theta + s
+
+        if ys > 1e-14:
+            rho = 1.0 / ys
+            Hy = H @ y_vec
+            yHy = float(np.dot(y_vec, Hy))
+            # Atualização inversa BFGS em O(P^2) sem formar matrizes densas desnecessárias
+            H += (rho + (rho ** 2) * yHy) * np.outer(s, s) - rho * (np.outer(Hy, s) + np.outer(s, Hy))
+
+        delta_f = abs(f - f_new)
+        f = f_new
+        g = g_new
+
+        va_curr, _ = loss_grad(theta, layers, X_va, Y_va, task=task)
+
+        rec_idx += 1
+        tr_loss[rec_idx] = f
+        va_loss[rec_idx] = va_curr
+        epoch_eq[rec_idx] = evals
+
+        if np.isfinite(va_curr) and va_curr < best_va_loss:
+            best_va_loss = va_curr
+            best_theta = theta.copy()
+
+        if np.linalg.norm(s) < stol or (rec_idx > 5 and delta_f < ftol):
+            break
+
+    hist = {
+        "tr_loss": tr_loss[: rec_idx + 1],
+        "va_loss": va_loss[: rec_idx + 1],
+        "epoch_eq": epoch_eq[: rec_idx + 1],
+        "best_va_loss": float(best_va_loss),
+        "grad_evals": int(evals),
+        "elapsed_time": float(time.perf_counter() - t_start),
+    }
+    return best_theta, hist
+
+def train_adam(theta0: np.ndarray,layers: list[int],X_tr: np.ndarray,Y_tr: np.ndarray,X_va: np.ndarray,Y_va: np.ndarray,task: str,opts: dict,sample_weights: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+    """
+    Otimizador Adam (beta1=0.9, beta2=0.999, eps=1e-8) com seleção pela menor perda de validação.
+
+    Parâmetros:
+        - theta0 : np.ndarray (vetor 1D com parâmetros iniciais)
+        - layers : list[int] (lista de dimensões das camadas)
+        - X_tr : np.ndarray (matriz de treino N x d_in)
+        - Y_tr : np.ndarray (matriz de rótulos de treino N x 1 para binary; N x K para multiclass)
+        - X_va : np.ndarray (matriz de validação M x d_in)
+        - Y_va : np.ndarray (matriz de rótulos de validação M x 1 para binary; M x K para multiclass)
+        - task : str (tipo de tarefa: 'binary' ou 'multiclass')
+        - opts : dict (dicionário de opções: 'lr', 'batch_size', 'max_epochs', 'eval_every', 'eval_tr', 'seed')
+        - sample_weights : np.ndarray | None (vetor de pesos de amostra N x 1; se None, assume pesos iguais)
+    Retorna:
+        - best_theta : np.ndarray (vetor 1D com os parâmetros do melhor modelo)
+        - hist : dict (histórico de treino e validação, perdas e tempos)
+    """
+    t_start = time.perf_counter()
+    theta = theta0.copy()
+    N = X_tr.shape[0]
+    B = int(opts["batch_size"])
+    lr = float(opts["lr"])
+    max_epochs = int(opts["max_epochs"])
+    eval_every = int(opts.get("eval_every", 1))
+    eval_tr = bool(opts.get("eval_tr", True))
+
+    beta1 = 0.9
+    beta2 = 0.999
+    eps_adam = 1e-8
+
+    m = np.zeros_like(theta)
+    v = np.zeros_like(theta)
+    b1_pow = 1.0
+    b2_pow = 1.0
+
+    rng = np.random.default_rng(int(opts["seed"]) + 1000)
+
+    tr_loss = np.zeros(max_epochs, dtype=np.float64)
+    va_loss = np.zeros(max_epochs, dtype=np.float64)
+    epoch_eq = np.arange(1, max_epochs + 1, dtype=np.float64)
+
+    curr_va, _ = loss_grad(theta, layers, X_va, Y_va, task=task)
+    best_va_loss = curr_va
+    best_theta = theta.copy()
+    curr_tr = 0.0
+    if eval_tr:
+        curr_tr, _ = loss_grad(theta, layers, X_tr, Y_tr, task=task, sample_weights=sample_weights)
+
+    for ep in range(max_epochs):
+        perm = rng.permutation(N)
+        X_shuf = X_tr[perm]
+        Y_shuf = Y_tr[perm]
+        w_shuf = sample_weights[perm] if sample_weights is not None else None
+
+        for start_idx in range(0, N, B):
+            end_idx = min(start_idx + B, N)
+            w_batch = w_shuf[start_idx:end_idx] if w_shuf is not None else None
+            _, g = loss_grad(
+                theta, layers,
+                X_shuf[start_idx:end_idx],
+                Y_shuf[start_idx:end_idx],
+                task=task,
+                sample_weights=w_batch
+            )
+
+            b1_pow *= beta1
+            b2_pow *= beta2
+
+            m = beta1 * m + (1.0 - beta1) * g
+            v = beta2 * v + (1.0 - beta2) * (g ** 2)
+
+            lr_t = lr * np.sqrt(1.0 - b2_pow) / (1.0 - b1_pow)
+            theta -= lr_t * m / (np.sqrt(v) + eps_adam)
+
+        if ((ep + 1) % eval_every == 0) or (ep + 1 == max_epochs):
+            curr_va, _ = loss_grad(theta, layers, X_va, Y_va, task=task)
+            if np.isfinite(curr_va) and curr_va < best_va_loss:
+                best_va_loss = curr_va
+                best_theta = theta.copy()
+
+            if eval_tr:
+                curr_tr, _ = loss_grad(theta, layers, X_tr, Y_tr, task=task, sample_weights=sample_weights)
+
+        tr_loss[ep] = curr_tr
+        va_loss[ep] = curr_va
+
+    hist = {
+        "tr_loss": tr_loss,
+        "va_loss": va_loss,
+        "epoch_eq": epoch_eq,
+        "best_va_loss": float(best_va_loss),
+        "grad_evals": max_epochs,
+        "elapsed_time": float(time.perf_counter() - t_start),
+    }
+    return best_theta, hist
+
+def tune_learning_rates(dataset_dict: dict,dataset_name: str,lr_grid: np.ndarray,n_reps: int = 5,tune_epochs: int = 80,batch_size: int = 32,fig_dir: str = "../outputs") -> dict:
+    """
+    Ajusta o learning rate de Mini-batch GD e Adam na validação para cada arquitetura (A, B, C),
+    usando seeds disjuntas de 1..30 e selecionando pela mediana da cross-entropy de validação.
+
+    Parâmetros:
+        - dataset_dict : dict (dicionário com X_tr, Y_tr, X_va, Y_va, task)
+        - dataset_name : str (nome do dataset para salvar a figura)
+        - lr_grid : np.ndarray (vetor 1D com valores de learning rate a testar)
+        - n_reps : int (número de repetições independentes para cada combinação de arquitetura, algoritmo e learning rate)
+        - tune_epochs : int (número de épocas de treino para cada repetição)
+        - batch_size : int (tamanho do mini-batch)
+        - fig_dir : str (diretório para salvar a figura de resumo)
+    Retorna:
+        - dict (dicionário com resultados de tuning: val_med, val_mean, val_std, best_lr, etc.)
+    """
+    os.makedirs(fig_dir, exist_ok=True)
+    arch_ids = ["A", "B", "C"]
+    alg_names = ["GD", "Adam"]
+    d_in = dataset_dict["X_tr"].shape[1]
+    d_out = dataset_dict["Y_tr"].shape[1]
+    task = dataset_dict["task"]
+    n_lrs = len(lr_grid)
+
+    val_med = np.zeros((3, 2, n_lrs), dtype=np.float64)
+    val_mean = np.zeros((3, 2, n_lrs), dtype=np.float64)
+    val_std = np.zeros((3, 2, n_lrs), dtype=np.float64)
+    best_lr = np.zeros((3, 2), dtype=np.float64)
+
+    print("=" * 88)
+    print(f" STEP 6 - TUNING DE LEARNING RATE: {dataset_name} "
+          f"({n_lrs} LRs x {n_reps} reps x {tune_epochs} épocas, B={batch_size})")
+    print("=" * 88)
+
+    for a_idx, aid in enumerate(arch_ids):
+        layers = build_arch(d_in, aid, d_out=d_out)
+
+        for alg_idx, alg in enumerate(alg_names):
+            for l_idx, lr_val in enumerate(lr_grid):
+                rep_losses = np.zeros(n_reps, dtype=np.float64)
+
+                for r in range(n_reps):
+                    seed_tune = 101 + r  # Estritamente fora do intervalo [1..30]
+                    theta0 = init_params(layers, seed_tune)
+                    opts = {
+                        "batch_size": batch_size,
+                        "lr": float(lr_val),
+                        "max_epochs": tune_epochs,
+                        "seed": seed_tune,
+                        "eval_every": 5,
+                        "eval_tr": False,
+                    }
+                    if alg == "GD":
+                        _, hist = train_gd(
+                            theta0, layers,
+                            dataset_dict["X_tr"], dataset_dict["Y_tr"],
+                            dataset_dict["X_va"], dataset_dict["Y_va"],
+                            task=task, opts=opts
+                        )
+                    else:
+                        _, hist = train_adam(
+                            theta0, layers,
+                            dataset_dict["X_tr"], dataset_dict["Y_tr"],
+                            dataset_dict["X_va"], dataset_dict["Y_va"],
+                            task=task, opts=opts
+                        )
+
+                    val_loss_r = hist["best_va_loss"]
+                    rep_losses[r] = val_loss_r if np.isfinite(val_loss_r) else 1e3
+
+                val_med[a_idx, alg_idx, l_idx] = np.median(rep_losses)
+                val_mean[a_idx, alg_idx, l_idx] = np.mean(rep_losses)
+                val_std[a_idx, alg_idx, l_idx] = np.std(rep_losses)
+
+            med_curve = val_med[a_idx, alg_idx, :]
+            best_idx = int(np.argmin(med_curve))
+            best_lr[a_idx, alg_idx] = lr_grid[best_idx]
+
+            print(f"  Arq {aid} | {alg:<4} -> Melhor lr = {lr_grid[best_idx]:.3e} "
+                  f"(Mediana Val CE = {med_curve[best_idx]:.4f} | Média = {val_mean[a_idx, alg_idx, best_idx]:.4f})")
+        print("-" * 88)
+
+    # Figura resumo das curvas de tuning na validação
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4.3))
+    for a_idx, aid in enumerate(arch_ids):
+        ax = axes[a_idx]
+        gd_curve = np.minimum(val_med[a_idx, 0, :], 2.5)
+        adam_curve = np.minimum(val_med[a_idx, 1, :], 2.5)
+
+        ax.semilogx(lr_grid, gd_curve, "-o", color="#C44E52", linewidth=1.8, label="Mini-batch GD")
+        ax.semilogx(lr_grid, adam_curve, "-s", color="#4C72B0", linewidth=1.8, label="Adam")
+
+        # Assinala os mínimos escolhidos
+        ax.scatter([best_lr[a_idx, 0]], [np.min(gd_curve)], color="#C44E52", s=90, zorder=5, edgecolor="black")
+        ax.scatter([best_lr[a_idx, 1]], [np.min(adam_curve)], color="#4C72B0", s=90, zorder=5, edgecolor="black")
+
+        ax.set_title(f"{dataset_name} — Arquitetura {aid}", fontweight="bold")
+        ax.set_xlabel("Learning Rate (η)")
+        if a_idx == 0:
+            ax.set_ylabel("Mediana Val Cross-Entropy")
+        ax.grid(True, which="both", linestyle="--", alpha=0.45)
+        ax.legend(fontsize=8.5)
+
+    plt.tight_layout()
+    fname = f"tuning_{dataset_name.lower()}.png"
+    plt.savefig(os.path.join(fig_dir, fname), dpi=300)
+    plt.close(fig)
+
+    return {
+        "dataset_name": dataset_name,
+        "lr_grid": lr_grid,
+        "arch_ids": arch_ids,
+        "alg_names": alg_names,
+        "val_med": val_med,
+        "val_mean": val_mean,
+        "val_std": val_std,
+        "best_lr": best_lr,
+        "batch_size": batch_size,
+        "tune_epochs": tune_epochs,
+        "n_reps": n_reps,
+    }
