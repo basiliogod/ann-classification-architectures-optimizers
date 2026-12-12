@@ -699,3 +699,470 @@ def print_split_summary(data: dict, dataset_name: str, class_labels: list[str]) 
         print(f"  Gravações do Teste também presentes no Treino : {lk['overlap_tr_te']} "
               f"({lk['pct_te_files_in_tr']:.1f}% das gravações de teste)")
     print("=" * 88 + "\n")
+
+
+# STEP 5
+def build_arch(d_in: int, arch_id: str, d_out: int = 1) -> list[int]:
+    """
+    Constrói a lista de dimensões das camadas para as 3 arquiteturas do estudo:
+      - A (Reference) : [d_in, 10, d_out]
+      - B (Wide)      : [d_in, 100, d_out]
+      - C (Deep)      : [d_in, 10, 10, ..., 10 (10x), d_out]
+    
+    Parâmetros:
+        - d_in : int (dimensão de entrada)
+        - arch_id : str (identificador da arquitetura: 'A', 'B' ou 'C')
+        - d_out : int (dimensão de saída, default=1)
+    Retorna:
+        - list[int] (lista de dimensões das camadas)
+    """
+    n_hidden = 10
+    aid = arch_id.strip().upper()
+    if aid == "A":
+        return [d_in, n_hidden, d_out]
+    elif aid == "B":
+        return [d_in, 10 * n_hidden, d_out]
+    elif aid == "C":
+        return [d_in] + [n_hidden] * 10 + [d_out]
+    else:
+        raise ValueError(f"Arquitetura inválida '{arch_id}'. Escolha 'A', 'B' ou 'C'.")
+
+
+def init_params(layers: list[int], seed: int) -> np.ndarray:
+    """
+    Inicializa pesos e biases num vetor 1D theta usando Glorot/Xavier uniforme.
+
+    Parâmetros:
+        - layers : list[int] (lista de dimensões das camadas)
+        - seed : int (seed fixa para reprodutibilidade)
+    Retorna:
+        - theta : np.ndarray (vetor 1D com todos os parâmetros concatenados)
+    """
+    rng = np.random.default_rng(seed)
+    total_params = sum(layers[l] * layers[l + 1] + layers[l + 1] for l in range(len(layers) - 1))
+    theta = np.zeros(total_params, dtype=np.float64)
+
+    idx = 0
+    for l in range(len(layers) - 1):
+        n_in, n_out = layers[l], layers[l + 1]
+        limit = np.sqrt(6.0 / (n_in + n_out))
+        W = rng.uniform(-limit, limit, size=(n_in, n_out))
+        b = np.zeros(n_out, dtype=np.float64)
+
+        n_w = n_in * n_out
+        theta[idx : idx + n_w] = W.ravel()
+        idx += n_w
+        theta[idx : idx + n_out] = b
+        idx += n_out
+
+    return theta
+
+
+def unpack_params(theta: np.ndarray, layers: list[int]) -> tuple[list[np.ndarray], list[np.ndarray]]:
+    """
+    Desempacota o vetor 1D theta nas listas de matrizes W e vetores b.
+
+    Parâmetros:
+        - theta : np.ndarray (vetor 1D com todos os parâmetros concatenados)
+        - layers : list[int] (lista de dimensões das camadas)
+    Retorna:
+        - W_list : list[np.ndarray] (lista de matrizes de pesos)
+        - b_list : list[np.ndarray] (lista de vetores de bias)
+    """
+    W_list, b_list = [], []
+    idx = 0
+    for l in range(len(layers) - 1):
+        n_in, n_out = layers[l], layers[l + 1]
+        n_w = n_in * n_out
+        W_list.append(theta[idx : idx + n_w].reshape(n_in, n_out))
+        idx += n_w
+        b_list.append(theta[idx : idx + n_out].reshape(1, n_out))
+        idx += n_out
+    return W_list, b_list
+
+
+def stable_sigmoid(z: np.ndarray) -> np.ndarray:
+    """
+    Calcula sigmoid(z) de forma numericamente estável.
+
+    Parâmetros:
+        - z : np.ndarray (vetor ou matriz de entrada)
+    Retorna:
+        - np.ndarray (mesma forma de z com valores de sigmoid)
+    """
+    z = np.asarray(z, dtype=np.float64)
+    out = np.empty_like(z)
+    pos = z >= 0
+    out[pos] = 1.0 / (1.0 + np.exp(-z[pos]))
+    exp_z = np.exp(z[~pos])
+    out[~pos] = exp_z / (1.0 + exp_z)
+    return out
+
+
+def stable_softmax(z: np.ndarray) -> np.ndarray:
+    """
+    Calcula softmax(z) linha a linha usando o deslocamento pelo máximo.
+
+    Parâmetros:
+        - z : np.ndarray (matriz 2D de logits)
+    Retorna:
+        - np.ndarray (mesma forma de z com valores de softmax)
+    """
+    z_shift = z - np.max(z, axis=1, keepdims=True)
+    exp_z = np.exp(z_shift)
+    return exp_z / np.sum(exp_z, axis=1, keepdims=True)
+
+
+def forward_pass(theta: np.ndarray,layers: list[int],X: np.ndarray,task: str = "binary") -> tuple[np.ndarray, np.ndarray, list[np.ndarray], list[np.ndarray]]:
+    """
+    Propagação direta (tanh nas camadas escondidas; logits e probabilidades na saída).
+
+    Parâmetros:
+        - theta : np.ndarray (vetor 1D com todos os parâmetros concatenados)
+        - layers : list[int] (lista de dimensões das camadas)
+        - X : np.ndarray (matriz de entrada N x d_in)
+        - task : str (tipo de tarefa: 'binary' ou 'multiclass')
+    Retorna:
+        - probs  : probabilidades previstas (N x 1 para binary; N x K para multiclass)
+        - logits : valores lineares da última camada Z_L
+        - A_list : ativações de cada camada (A_list[0] = X)
+        - W_list : matrizes de pesos de cada camada
+    """
+    num_layers = len(layers) - 1
+    A_list = [X]
+    W_list = []
+
+    idx = 0
+    for l in range(num_layers):
+        n_in, n_out = layers[l], layers[l + 1]
+        n_w = n_in * n_out
+
+        W = theta[idx : idx + n_w].reshape(n_in, n_out)
+        idx += n_w
+        b = theta[idx : idx + n_out].reshape(1, n_out)
+        idx += n_out
+
+        W_list.append(W)
+        Z = A_list[l] @ W + b
+        if l < num_layers - 1:
+            A_list.append(np.tanh(Z))
+        else:
+            logits = Z
+            A_list.append(logits)
+
+    if task == "binary":
+        probs = stable_sigmoid(logits)
+    elif task == "multiclass":
+        probs = stable_softmax(logits)
+    else:
+        raise ValueError(f"Tarefa desconhecida '{task}'. Use 'binary' ou 'multiclass'.")
+
+    return probs, logits, A_list, W_list
+
+
+
+def loss_grad(theta: np.ndarray,layers: list[int],X: np.ndarray,Y: np.ndarray,task: str = "binary",sample_weights: np.ndarray | None = None) -> tuple[float, np.ndarray]:
+    """
+    Calcula a Cross-Entropy (binária ou categórica) de forma numericamente estável
+    diretamente a partir dos logits e o gradiente analítico exato em relação a theta.
+    
+    Parâmetros:
+        - theta : np.ndarray (vetor 1D com todos os parâmetros concatenados)
+        - layers : list[int] (lista de dimensões das camadas)
+        - X : np.ndarray (matriz de entrada N x d_in)
+        - Y : np.ndarray (matriz de rótulos N x 1 para binary; N x K para multiclass)
+        - task : str (tipo de tarefa: 'binary' ou 'multiclass')
+        - sample_weights : np.ndarray | None (vetor de pesos de amostra N x 1; se None, assume pesos iguais)
+    Retorna:
+        - loss : float (valor da função de perda média ponderada)
+        - grad : np.ndarray (vetor 1D com o gradiente em relação a theta)
+    """
+    N = X.shape[0]
+    probs, logits, A_list, W_list = forward_pass(theta, layers, X, task=task)
+
+    if sample_weights is None:
+        w = np.ones((N, 1), dtype=np.float64)
+    else:
+        w = np.asarray(sample_weights, dtype=np.float64).reshape(N, 1)
+
+    if task == "binary":
+        # BCE estável a partir dos logits: max(z, 0) - z*y + log(1 + exp(-|z|))
+        per_sample_loss = np.maximum(logits, 0.0) - logits * Y + np.log1p(np.exp(-np.abs(logits)))
+        loss = float(np.sum(w * per_sample_loss) / N)
+        delta = (w * (probs - Y)) / N
+    elif task == "multiclass":
+        # CCE estável a partir dos logits via log-sum-exp
+        z_max = np.max(logits, axis=1, keepdims=True)
+        z_shift = logits - z_max
+        log_sum_exp = z_max + np.log(np.sum(np.exp(z_shift), axis=1, keepdims=True))
+        log_probs = logits - log_sum_exp
+        per_sample_loss = -np.sum(Y * log_probs, axis=1, keepdims=True)
+        loss = float(np.sum(w * per_sample_loss) / N)
+        delta = (w * (probs - Y)) / N
+    else:
+        raise ValueError(f"Tarefa desconhecida '{task}'.")
+
+    # Backpropagation
+    num_layers = len(layers) - 1
+    grad = np.zeros_like(theta)
+    idx_end = len(theta)
+
+    for l in range(num_layers - 1, -1, -1):
+        dW = A_list[l].T @ delta
+        db = np.sum(delta, axis=0)
+
+        n_b = db.size
+        n_w = dW.size
+
+        grad[idx_end - n_b : idx_end] = db.ravel()
+        idx_end -= n_b
+
+        grad[idx_end - n_w : idx_end] = dW.ravel()
+        idx_end -= n_w
+
+        if l > 0:
+            delta = (delta @ W_list[l].T) * (1.0 - A_list[l] ** 2)
+
+    return loss, grad
+
+
+def check_gradient(layers: list[int],X: np.ndarray,Y: np.ndarray,task: str = "binary",seed: int = 42,eps_fd: float = 1e-6) -> float:
+    """
+    Verifica o gradiente analítico contra diferenças finitas centradas para todos os
+    pesos e biases, devolvendo o erro relativo máximo: |g_ana - g_num| / max(|g_ana| + |g_num|, 1e-12).
+    
+    Parâmetros:
+        - layers : list[int] (lista de dimensões das camadas)
+        - X : np.ndarray (matriz de entrada N x d_in)
+        - Y : np.ndarray (matriz de rótulos N x 1 para binary; N x K para multiclass)
+        - task : str (tipo de tarefa: 'binary' ou 'multiclass')
+        - seed : int (seed fixa para inicialização dos parâmetros)
+        - eps_fd : float (passo para diferenças finitas)
+    Retorna:
+        - max_rel_error : float (erro relativo máximo entre gradiente analítico e numérico)
+    """
+    theta = init_params(layers, seed)
+    _, g_ana = loss_grad(theta, layers, X, Y, task=task)
+
+    n_params = len(theta)
+    g_num = np.zeros(n_params, dtype=np.float64)
+
+    for i in range(n_params):
+        orig_val = theta[i]
+
+        theta[i] = orig_val + eps_fd
+        L_plus, _ = loss_grad(theta, layers, X, Y, task=task)
+
+        theta[i] = orig_val - eps_fd
+        L_minus, _ = loss_grad(theta, layers, X, Y, task=task)
+
+        theta[i] = orig_val
+        g_num[i] = (L_plus - L_minus) / (2.0 * eps_fd)
+
+    denom = np.maximum(np.abs(g_ana) + np.abs(g_num), 1e-12)
+    rel_errors = np.abs(g_ana - g_num) / denom
+    return float(np.max(rel_errors))
+
+
+def _binary_roc_auc_from_scratch(y_true_bin: np.ndarray, y_score: np.ndarray) -> float:
+    """
+    Calcula a área sob a curva ROC (AUC) de raiz usando ordenação e atribuição
+    de postos médios (average ranks) para empates (estatística U de Mann-Whitney).
+
+    Parâmetros:
+        - y_true_bin : np.ndarray (rótulos binários 0/1)
+        - y_score : np.ndarray (pontuações contínuas do modelo)
+    Retorna:
+        - auc : float (valor da AUC entre 0.0 e 1.0)
+    """
+    y_true_bin = np.asarray(y_true_bin, dtype=np.int64).ravel()
+    y_score = np.asarray(y_score, dtype=np.float64).ravel()
+
+    n_pos = int(np.sum(y_true_bin == 1))
+    n_neg = int(np.sum(y_true_bin == 0))
+    if n_pos == 0 or n_neg == 0:
+        return 0.5
+
+    order = np.argsort(y_score, kind="mergesort")
+    sorted_scores = y_score[order]
+    sorted_labels = y_true_bin[order]
+
+    n = len(y_score)
+    ranks = np.zeros(n, dtype=np.float64)
+
+    # Atribui ranks 1..n com média em grupos empatados
+    i = 0
+    while i < n:
+        j = i + 1
+        while j < n and sorted_scores[j] == sorted_scores[i]:
+            j += 1
+        avg_rank = 0.5 * ((i + 1) + j)
+        ranks[i:j] = avg_rank
+        i = j
+
+    sum_pos_ranks = np.sum(ranks[sorted_labels == 1])
+    auc = (sum_pos_ranks - n_pos * (n_pos + 1) / 2.0) / (n_pos * n_neg)
+    return float(auc)
+
+
+def compute_classification_metrics(y_true: np.ndarray,y_prob: np.ndarray,task: str = "binary",threshold: float = 0.5) -> dict:
+    """
+    Implementação de raiz (NumPy) de todas as métricas de classificação exigidas:
+      - Matriz de confusão (K x K)
+      - Precision, Recall e F1 por classe
+      - Precision, Recall e F1 (médias macro e micro)
+      - Accuracy e Balanced Accuracy
+      - ROC-AUC (binária; e multiclasse OvR macro e weighted)
+
+    Parâmetros:
+        - y_true : np.ndarray (rótulos verdadeiros 0..K-1)
+        - y_prob : np.ndarray (probabilidades previstas N x 1 para binário; N x K para multiclasse)
+        - task : str (tipo de tarefa: 'binary' ou 'multiclass')
+        - threshold : float (limiar para classificação binária)
+    Retorna:
+        - dict (dicionário com todas as métricas calculadas)
+    """
+    y_true = np.asarray(y_true, dtype=np.int64).ravel()
+
+    if task == "binary":
+        num_classes = 2
+        p_pos = np.asarray(y_prob, dtype=np.float64).ravel()
+        y_pred = (p_pos >= threshold).astype(np.int64)
+        prob_mat = np.column_stack([1.0 - p_pos, p_pos])
+    elif task == "multiclass":
+        prob_mat = np.asarray(y_prob, dtype=np.float64)
+        num_classes = prob_mat.shape[1]
+        y_pred = np.argmax(prob_mat, axis=1).astype(np.int64)
+    else:
+        raise ValueError(f"Tarefa desconhecida '{task}'.")
+
+    # 1. Matriz de Confusão (linhas = real, colunas = previsto)
+    cm = np.zeros((num_classes, num_classes), dtype=np.int64)
+    for t, p in zip(y_true, y_pred):
+        cm[t, p] += 1
+
+    # 2. Métricas por classe
+    tp = np.diag(cm).astype(np.float64)
+    fp = np.sum(cm, axis=0).astype(np.float64) - tp
+    fn = np.sum(cm, axis=1).astype(np.float64) - tp
+    support = np.sum(cm, axis=1).astype(np.float64)
+
+    precision_per_class = np.divide(tp, tp + fp, out=np.zeros_like(tp), where=(tp + fp) > 0)
+    recall_per_class = np.divide(tp, tp + fn, out=np.zeros_like(tp), where=(tp + fn) > 0)
+    f1_per_class = np.divide(
+        2.0 * precision_per_class * recall_per_class,
+        precision_per_class + recall_per_class,
+        out=np.zeros_like(tp),
+        where=(precision_per_class + recall_per_class) > 0
+    )
+
+    # 3. Médias Macro e Micro
+    precision_macro = float(np.mean(precision_per_class))
+    recall_macro = float(np.mean(recall_per_class))
+    f1_macro = float(np.mean(f1_per_class))
+
+    tp_sum = float(np.sum(tp))
+    fp_sum = float(np.sum(fp))
+    fn_sum = float(np.sum(fn))
+
+    precision_micro = tp_sum / (tp_sum + fp_sum) if (tp_sum + fp_sum) > 0 else 0.0
+    recall_micro = tp_sum / (tp_sum + fn_sum) if (tp_sum + fn_sum) > 0 else 0.0
+    f1_micro = (
+        2.0 * precision_micro * recall_micro / (precision_micro + recall_micro)
+        if (precision_micro + recall_micro) > 0 else 0.0
+    )
+
+    # 4. Accuracy e Balanced Accuracy (média dos recalls por classe)
+    accuracy = float(tp_sum / len(y_true)) if len(y_true) > 0 else 0.0
+    balanced_accuracy = recall_macro
+
+    # 5. ROC-AUC
+    if task == "binary":
+        roc_auc = _binary_roc_auc_from_scratch(y_true, p_pos)
+        roc_auc_ovr_macro = roc_auc
+        roc_auc_ovr_weighted = roc_auc
+    else:
+        aucs = np.zeros(num_classes, dtype=np.float64)
+        for c in range(num_classes):
+            y_bin_c = (y_true == c).astype(np.int64)
+            aucs[c] = _binary_roc_auc_from_scratch(y_bin_c, prob_mat[:, c])
+        roc_auc_ovr_macro = float(np.mean(aucs))
+        roc_auc_ovr_weighted = float(np.sum(aucs * support) / np.sum(support))
+        roc_auc = roc_auc_ovr_macro
+
+    return {
+        "confusion_matrix": cm,
+        "precision_per_class": precision_per_class,
+        "recall_per_class": recall_per_class,
+        "f1_per_class": f1_per_class,
+        "precision_macro": precision_macro,
+        "recall_macro": recall_macro,
+        "f1_macro": f1_macro,
+        "precision_micro": float(precision_micro),
+        "recall_micro": float(recall_micro),
+        "f1_micro": float(f1_micro),
+        "accuracy": accuracy,
+        "balanced_accuracy": balanced_accuracy,
+        "roc_auc": roc_auc,
+        "roc_auc_ovr_macro": roc_auc_ovr_macro,
+        "roc_auc_ovr_weighted": roc_auc_ovr_weighted,
+        # Atalhos para classe positiva (binário)
+        "precision_pos": float(precision_per_class[1]),
+        "recall_pos": float(recall_per_class[1]),
+        "f1_pos": float(f1_per_class[1]),
+    }
+
+
+def verify_metrics_against_sklearn(y_true: np.ndarray,y_prob: np.ndarray,task: str = "binary",threshold: float = 0.5) -> dict:
+    """
+    Compara numa execução única todas as métricas calculadas de raiz com as
+    equivalentes do scikit-learn, devolvendo a diferença absoluta máxima.
+
+    Parâmetros:
+        - y_true : np.ndarray (rótulos verdadeiros 0..K-1)
+        - y_prob : np.ndarray (probabilidades previstas N x 1 para binário; N x K para multiclasse)
+        - task : str (tipo de tarefa: 'binary' ou 'multiclass')
+        - threshold : float (limiar para classificação binária)
+    Retorna:
+        - dict (dicionário com a diferença máxima, diferenças individuais e métricas de raiz)
+    """
+    from sklearn.metrics import (
+        confusion_matrix,
+        precision_score,
+        recall_score,
+        f1_score,
+        balanced_accuracy_score,
+        roc_auc_score,
+    )
+
+    m_ours = compute_classification_metrics(y_true, y_prob, task=task, threshold=threshold)
+    y_true = np.asarray(y_true, dtype=np.int64).ravel()
+
+    if task == "binary":
+        p_pos = np.asarray(y_prob, dtype=np.float64).ravel()
+        y_pred = (p_pos >= threshold).astype(np.int64)
+        sk_auc_macro = roc_auc_score(y_true, p_pos)
+        sk_auc_weighted = sk_auc_macro
+    else:
+        prob_mat = np.asarray(y_prob, dtype=np.float64)
+        y_pred = np.argmax(prob_mat, axis=1).astype(np.int64)
+        sk_auc_macro = roc_auc_score(y_true, prob_mat, multi_class="ovr", average="macro")
+        sk_auc_weighted = roc_auc_score(y_true, prob_mat, multi_class="ovr", average="weighted")
+
+    sk_cm = confusion_matrix(y_true, y_pred)
+    cm_diff = float(np.max(np.abs(m_ours["confusion_matrix"] - sk_cm)))
+
+    diffs = {
+        "confusion_matrix": cm_diff,
+        "precision_macro": abs(m_ours["precision_macro"] - precision_score(y_true, y_pred, average="macro", zero_division=0)),
+        "recall_macro": abs(m_ours["recall_macro"] - recall_score(y_true, y_pred, average="macro", zero_division=0)),
+        "f1_macro": abs(m_ours["f1_macro"] - f1_score(y_true, y_pred, average="macro", zero_division=0)),
+        "precision_micro": abs(m_ours["precision_micro"] - precision_score(y_true, y_pred, average="micro", zero_division=0)),
+        "recall_micro": abs(m_ours["recall_micro"] - recall_score(y_true, y_pred, average="micro", zero_division=0)),
+        "f1_micro": abs(m_ours["f1_micro"] - f1_score(y_true, y_pred, average="micro", zero_division=0)),
+        "balanced_accuracy": abs(m_ours["balanced_accuracy"] - balanced_accuracy_score(y_true, y_pred)),
+        "roc_auc_macro": abs(m_ours["roc_auc_ovr_macro"] - sk_auc_macro),
+        "roc_auc_weighted": abs(m_ours["roc_auc_ovr_weighted"] - sk_auc_weighted),
+    }
+    max_diff = float(max(diffs.values()))
+    return {"max_diff": max_diff, "diffs": diffs, "ours": m_ours}
