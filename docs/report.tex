@@ -248,6 +248,50 @@ Adicionalmente, embora a partição aleatória estratificada constitua o protoco
 
 
 \subsection{Implementação, Conversão e Verificação}
+\label{subsec:implementation}
+
+A biblioteca modular desenvolvida no Assignment~2 em MATLAB/GNU~Octave foi convertida integralmente para Python~3 utilizando apenas NumPy e Pandas (\texttt{ann\_lib.py}) e adaptada para problemas de classificação binária e multiclasse. O motor de cálculo implementa três arquiteturas totalmente conectadas com ativação tangente hiperbólica ($\tanh$) nas camadas escondidas e inicialização uniforme de Glorot/Xavier (\texttt{init\_params}):
+\begin{itemize}
+    \item \textbf{Arquitetura A (\textit{Reference}):} $1$ camada escondida com $N = 10$ neurónios ($501$ parâmetros no \textit{Bank}, $253$ no \textit{CTG}).
+    \item \textbf{Arquitetura B (\textit{Wide}):} $1$ camada escondida com $10N = 100$ neurónios ($5\,001$ parâmetros no \textit{Bank}, $2\,503$ no \textit{CTG}).
+    \item \textbf{Arquitetura C (\textit{Deep}):} $10$ camadas escondidas com $N = 10$ neurónios cada ($1\,491$ parâmetros no \textit{Bank}, $1\,243$ no \textit{CTG}).
+\end{itemize}
+
+\subsubsection{Estabilidade Numérica e Verificação de Gradientes}
+Para evitar fenómenos de \textit{overflow} e \textit{underflow} exponencial, tanto as probabilidades de saída como as funções de custo foram formuladas diretamente a partir dos \textit{logits} $\mathbf{z} = \mathbf{W}_L^\top \mathbf{a}_{L-1} + \mathbf{b}_L$:
+\begin{itemize}
+    \item \textbf{Classificação Binária (\textit{Bank}):} Um único neurónio de saída com ativação sigmoide estabilizada por ramos ($\operatorname{sgn}(z)$) e perda de entropia cruzada binária (BCE) calculada via $\ell_{\text{BCE}}(z, y) = \max(z, 0) - z\,y + \ln(1 + e^{-|z|})$.
+    \item \textbf{Classificação Multiclasse (\textit{CTG}):} $K = 3$ neurónios de saída com \textit{softmax} estabilizada pelo deslocamento pelo máximo ($m = \max_k z_k$) e entropia cruzada categórica (CCE) via identidade \textit{log-sum-exp}.
+\end{itemize}
+
+Em ambos os casos, a retropropagação suporta ponderação por amostra ($w_i$) e parte do gradiente exato na camada de saída $\partial \mathcal{L} / \partial \mathbf{z}_i = \frac{w_i}{N}(\hat{\mathbf{p}}_i - \mathbf{y}_i)$. A correção do gradiente analítico foi validada contra uma aproximação por diferenças finitas centradas ($\epsilon = 10^{-6}$) sobre todos os pesos e \textit{biases} nas três arquiteturas e em ambos os tipos de saída (Tabela~\ref{tab:grad_check}), obtendo erros relativos máximos da ordem de $10^{-7}$ a $10^{-5}$.
+
+\begin{table}[htbp]
+\centering
+\caption{Verificação do gradiente analítico vs.\ diferenças finitas centradas ($\epsilon = 10^{-6}$) e validação das métricas vs.\ \texttt{scikit-learn}.}
+\label{tab:grad_check}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{llrr}
+\toprule
+\textbf{Problema / Saída} & \textbf{Arquitetura} & \textbf{Parâmetros} & \textbf{Erro Rel. Máx.} \\
+\midrule
+\multirow{3}{*}{\textbf{Binário} (Sigmoid + BCE)} & A (\textit{Reference}) & $501$ & $1{,}463 \times 10^{-6}$ \\
+ & B (\textit{Wide}) & $5\,001$ & $8{,}443 \times 10^{-5}$ \\
+ & C (\textit{Deep}) & $1\,491$ & $6{,}267 \times 10^{-6}$ \\
+\midrule
+\multirow{3}{*}{\textbf{Multiclasse} (Softmax + CCE)} & A (\textit{Reference}) & $253$ & $2{,}936 \times 10^{-7}$ \\
+ & B (\textit{Wide}) & $2\,503$ & $4{,}968 \times 10^{-6}$ \\
+ & C (\textit{Deep}) & $1\,243$ & $1{,}625 \times 10^{-6}$ \\
+\midrule
+\multicolumn{4}{l}{\textbf{Validação das Métricas de Classificação (Diferença Máx.\ vs.\ \texttt{scikit-learn}):}} \\
+\multicolumn{2}{l}{Bank Marketing (Binário)} & \multicolumn{2}{r}{$5{,}551 \times 10^{-17}$} \\
+\multicolumn{2}{l}{Cardiotocography (Multiclasse)} & \multicolumn{2}{r}{$1{,}110 \times 10^{-16}$} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Validação das Métricas de Classificação}
+Todas as métricas de avaliação, matriz de confusão, \textit{precision}, \textit{recall} e F1 por classe, médias \textit{macro} e \textit{micro}, \textit{balanced accuracy} e área sob a curva ROC (ROC-AUC, calculada de raiz através da estatística $U$ de Mann--Whitney com tratamento de empates e extensão \textit{One-vs-Rest} no caso multiclasse), foram implementadas exclusivamente em NumPy (\texttt{compute\_classification\_metrics}). Numa execução única de verificação contra o \texttt{scikit-learn}, a diferença absoluta máxima entre todas as métricas foi de $5{,}551 \times 10^{-17}$ no problema binário e $1{,}110 \times 10^{-16}$ no problema multiclasse (Tabela~\ref{tab:grad_check}), confirmando equivalência numérica à precisão de máquina (\texttt{float64}).
 
 
 \subsection{Ajuste de Hiperparâmetros}
