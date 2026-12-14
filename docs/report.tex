@@ -372,6 +372,78 @@ As métricas detalhadas das $18$ combinações são analisadas na Secção~\ref{
 \end{itemize}
 
 \subsection{Estudo de Desequilíbrio}
+\label{subsec:imbalance}
+
+Para avaliar o impacto do desequilíbrio entre classes no desempenho preditivo, conduziu-se um estudo sistemático sobre as três arquiteturas (A, B e C) ao longo das $30$ repetições emparelhadas (seeds $1$ a $30$), mantendo os hiperparâmetros selecionados no Step~6.
+
+\subsubsection{Justificação do Algoritmo e Formulação da Perda Ponderada}
+Selecionou-se o otimizador \textbf{Adam} para este estudo. A introdução de pesos inversamente proporcionais à frequência de cada classe amplifica substancialmente a magnitude dos gradientes das observações minoritárias ($4{,}34\times$ na classe positiva do \textit{Bank} e $4{,}03\times$ na classe \textit{Pathologic} do \textit{CTG}). Num regime estocástico em \textit{mini-batches} ($B = 32$), essa amplificação provoca variações acentuadas na norma do gradiente entre lotes com diferentes proporções de exemplos minoritários; o reescalonamento adaptativo pelo segundo momento ($\sqrt{\hat{\mathbf{v}}_t}$) do Adam amortece estas flutuações sem exigir um novo ajuste da taxa de aprendizagem, ao contrário do \textit{Mini-batch GD} (sujeito a oscilações) ou do \textit{BFGS} (cujas condições de curvatura de Wolfe se tornam mais sensíveis a gradientes ponderados).
+
+Cada observação de treino pertencente à classe $c$ foi ponderada na função de custo pela expressão $w_c = \frac{n}{K \cdot n_c}$, onde $n$ representa o número total de amostras de treino, $K$ o número de classes e $n_c$ a frequência absoluta da classe $c$ no treino:
+\begin{itemize}
+    \item \textbf{Bank Marketing ($K = 2$):} $w_{\text{no}} = 0{,}5652$ e $w_{\text{yes}} = 4{,}3356$ (razão de ponderação de $7{,}67:1$).
+    \item \textbf{Cardiotocography ($K = 3$):} $w_{\text{Normal}} = 0{,}4280$, $w_{\text{Suspect}} = 2{,}4061$ e $w_{\text{Pathologic}} = 4{,}0298$ (razão de $9{,}42:1$ entre \textit{Pathologic} e \textit{Normal}).
+\end{itemize}
+
+No problema binário, avaliou-se ainda o efeito da seleção do limiar de decisão $\tau^*$ exclusivamente no conjunto de validação (maximizando o F1 da classe positiva \texttt{yes}), tanto para os modelos treinados sem pesos como para os modelos treinados com perda ponderada.
+
+\begin{table}[htbp]
+\centering
+\caption{Comparação entre treino sem pesos e com perda ponderada ($w_c$) e otimização de limiar ($\tau^*$) utilizando Adam ($30$ runs).}
+\label{tab:imbalance_study}
+\setlength{\tabcolsep}{3.8pt}
+\begin{tabular}{llrrrr}
+\toprule
+\textbf{Dataset / Arq} & \textbf{Regime ($\tau$)} & \textbf{Acc} & \textbf{Bal.\ Acc} & \textbf{Macro-F1} & \textbf{$\bar{\tau}^*$} \\
+\midrule
+\multirow{4}{*}{\textbf{Bank — Arq A}} & Sem pesos ($0{,}50$) & $0{,}8909$ & $0{,}5660$ & $0{,}5868$ & $0{,}500$ \\
+ & Com pesos ($0{,}50$) & $0{,}7892$ & $\mathbf{0{,}6461}$ & $0{,}6047$ & $0{,}500$ \\
+ & Sem pesos ($\tau^*$ val) & $0{,}8726$ & $0{,}6427$ & $\mathbf{0{,}6560}$ & $0{,}247$ \\
+ & Com pesos ($\tau^*$ val) & $0{,}8380$ & $0{,}6320$ & $0{,}6251$ & $0{,}637$ \\
+\midrule
+\multirow{4}{*}{\textbf{Bank — Arq B}} & Sem pesos ($0{,}50$) & $0{,}8928$ & $0{,}5669$ & $0{,}5885$ & $0{,}500$ \\
+ & Com pesos ($0{,}50$) & $0{,}8325$ & $0{,}6444$ & $0{,}6289$ & $0{,}500$ \\
+ & Sem pesos ($\tau^*$ val) & $0{,}8768$ & $0{,}6441$ & $\mathbf{0{,}6602}$ & $0{,}236$ \\
+ & Com pesos ($\tau^*$ val) & $0{,}8206$ & $\mathbf{0{,}6460}$ & $0{,}6232$ & $0{,}473$ \\
+\midrule
+\multirow{4}{*}{\textbf{Bank — Arq C}} & Sem pesos ($0{,}50$) & $0{,}8901$ & $0{,}5574$ & $0{,}5732$ & $0{,}500$ \\
+ & Com pesos ($0{,}50$) & $0{,}7956$ & $\mathbf{0{,}6434}$ & $0{,}6072$ & $0{,}500$ \\
+ & Sem pesos ($\tau^*$ val) & $0{,}8723$ & $0{,}6271$ & $\mathbf{0{,}6431}$ & $0{,}235$ \\
+ & Com pesos ($\tau^*$ val) & $0{,}8542$ & $0{,}6265$ & $0{,}6300$ & $0{,}695$ \\
+\midrule
+\multirow{2}{*}{\textbf{CTG — Arq A}} & Sem pesos & $0{,}9162$ & $0{,}8232$ & $0{,}8310$ & --- \\
+ & Com pesos ($w_c$) & $\mathbf{0{,}9163}$ & $\mathbf{0{,}8899}$ & $\mathbf{0{,}8470}$ & --- \\
+\midrule
+\multirow{2}{*}{\textbf{CTG — Arq B}} & Sem pesos & $0{,}9030$ & $0{,}8033$ & $0{,}8073$ & --- \\
+ & Com pesos ($w_c$) & $\mathbf{0{,}9156}$ & $\mathbf{0{,}8971}$ & $\mathbf{0{,}8458}$ & --- \\
+\midrule
+\multirow{2}{*}{\textbf{CTG — Arq C}} & Sem pesos & $0{,}9151$ & $0{,}8247$ & $0{,}8327$ & --- \\
+ & Com pesos ($w_c$) & $\mathbf{0{,}9159}$ & $\mathbf{0{,}8808}$ & $\mathbf{0{,}8503}$ & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Análise dos Resultados e \textit{Trade-offs}}
+Os resultados sintetizados na Tabela~\ref{tab:imbalance_study} e ilustrados nas Figuras~\ref{fig:imbalance_bank} e~\ref{fig:imbalance_ctg} revelam dinâmicas distintas entre o problema binário ruidoso e o problema multiclasse estruturado:
+
+\begin{enumerate}
+    \item \textbf{Bank Marketing (Pós-processamento de limiar vs.\ reponderação na perda):} Com o limiar padrão $\tau = 0{,}5$, o treino sem pesos favorece fortemente a classe maioritária (\texttt{no}), produzindo elevada exatidão global ($89{,}01\%$--$89{,}28\%$) mas baixa \textit{balanced accuracy} ($0{,}5574$--$0{,}5669$) e \textit{macro}-F1 ($0{,}5732$--$0{,}5885$). A introdução de pesos $w_c$ na função de custo com $\tau = 0{,}5$ eleva substancialmente a sensibilidade à classe minoritária \texttt{yes}, fazendo subir a \textit{balanced accuracy} para $0{,}6434$--$0{,}6461$ ($+0{,}078$ a $+0{,}086$) e a \textit{macro}-F1 para $0{,}6047$--$0{,}6289$, à custa de uma maior taxa de falsos positivos que reduz a exatidão global para $78{,}92\%$--$83{,}25\%$. Contudo, a estratégia mais eficaz neste conjunto de dados consiste em \textbf{treinar sem pesos (preservando probabilidades bem calibradas) e ajustar o limiar de decisão na validação} ($\bar{\tau}^* \approx 0{,}235$--$0{,}247$): esta combinação atinge os valores mais elevados de \textit{macro}-F1 em todas as arquiteturas ($0{,}6560$ na Arq~A, $0{,}6602$ na Arq~B e $0{,}6431$ na Arq~C), mantendo a exatidão acima de $87{,}2\%$. Quando ambos os mecanismos são combinados, o limiar ótimo desloca-se para cima ($\bar{\tau}^* \approx 0{,}473$--$0{,}695$) para compensar o deslocamento prévio das probabilidades induzido pelos pesos, resultando num desempenho intermédio.
+    \item \textbf{Cardiotocography (Ganho uniforme sem penalização na exatidão):} Ao contrário do \textit{Bank}, a aplicação de pesos de classe $w_c$ no \textit{CTG} produz melhorias simultâneas em todas as métricas e arquiteturas. A \textit{balanced accuracy} aumenta entre $+0{,}056$ e $+0{,}094$ (atingindo $0{,}8971$ na Arq~B), e a \textit{macro}-F1 sobe para $0{,}8470$ (Arq~A), $0{,}8458$ (Arq~B) e $0{,}8503$ (Arq~C), impulsionada pelo aumento acentuado da sensibilidade nas classes minoritárias \textit{Suspect} e \textit{Pathologic} sem degradar a exatidão global (que inclusive sobe ligeiramente para $91{,}56\%$--$91{,}63\%$).
+\end{enumerate}
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=\textwidth]{../outputs/imbalance_bank.png}
+\caption{Comparação entre treino sem pesos e com perda ponderada ($w_c$), com limiar padrão ($\tau = 0{,}5$) e limiar ajustado na validação ($\tau^*$), no conjunto \textit{Bank Marketing} (Adam, média de $30$ runs).}
+\label{fig:imbalance_bank}
+\end{figure*}
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=\textwidth]{../outputs/imbalance_ctg.png}
+\caption{Comparação entre treino sem pesos e com perda ponderada ($w_c$) no conjunto \textit{Cardiotocography} (Adam, média de $30$ runs).}
+\label{fig:imbalance_ctg}
+\end{figure*}
 
 \section{Resultados}
 
