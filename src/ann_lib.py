@@ -2295,3 +2295,117 @@ def stratified_kfold_cv_logistic(X_tr: np.ndarray,y_tr_int: np.ndarray,Y_tr: np.
 
     best_lr = max(cv_scores, key=cv_scores.get)
     return {"best_lr": best_lr, "cv_macro_f1_by_lr": cv_scores, "n_splits": n_splits}
+
+# STEP 8
+def run_imbalance_study(dataset_dict: dict,exp_res_unweighted: dict,tuning_res: dict,chosen_alg: str = "Adam",max_epochs: int = 150,batch_size: int = 32,n_runs: int = 30) -> dict:
+    """
+    Estuda o efeito da perda ponderada por classe w_c = n / (K * n_c) nas 3 arquiteturas
+    (A, B, C) ao longo de 30 runs (seeds 1..30) usando o otimizador escolhido (Adam),
+    comparando com os resultados sem ponderação do Step 7 e com otimização de limiar
+    na validação no problema binário.
+
+    Parâmetros:
+        - dataset_dict : dict (dicionário com X_tr, Y_tr, X_va, Y_va, X_te, Y_te, y_va_int, y_te_int, task, class_weights)
+        - exp_res_unweighted : dict (resultados do Step 7 sem ponderação)
+        - tuning_res : dict (resultados do tuning de learning rate do Step 6)
+        - chosen_alg : str (algoritmo de otimização a ser usado: 'GD', 'BFGS' ou 'Adam')
+        - max_epochs : int (número máximo de épocas/iterações para cada run)
+        - batch_size : int (tamanho do mini-batch para GD e Adam)
+        - n_runs : int (número de repetições emparelhadas para cada combinação de arquitetura e algoritmo)
+    Retorna:
+        - dict (dicionário com métricas ponderadas, limiares selecionados e comparação com resultados sem ponderação)
+    """
+    arch_ids = ["A", "B", "C"]
+    alg_map = {"GD": 0, "BFGS": 1, "Adam": 2}
+    alg_idx_ref = alg_map[chosen_alg]
+
+    d_in = dataset_dict["X_tr"].shape[1]
+    d_out = dataset_dict["Y_tr"].shape[1]
+    task = dataset_dict["task"]
+    cw = dataset_dict["class_weights"]
+    y_tr_int = dataset_dict["y_tr_int"]
+
+    # Vetor de pesos por observação de treino: w_i = w_{y_i}
+    sample_weights_tr = cw[y_tr_int]
+
+    weighted_metrics_def = {}
+    weighted_metrics_tuned = {}
+    weighted_thresholds = np.full((3, n_runs), 0.5, dtype=np.float64)
+
+    print("=" * 88)
+    print(f" STEP 8 - ESTUDO DE DESBALANCEAMENTO ({dataset_dict.get('task', '').upper()} | Algoritmo: {chosen_alg})")
+    print(f" Pesos de classe aplicados no treino: {np.round(cw, 4)}")
+    print("=" * 88)
+
+    for a_idx, aid in enumerate(arch_ids):
+        layers = build_arch(d_in, aid, d_out=d_out)
+        lr_val = float(tuning_res["best_lr"][a_idx, 0 if chosen_alg == "GD" else 1])
+
+        for k in range(n_runs):
+            seed_k = k + 1
+            theta0 = init_params(layers, seed_k)
+            opts = {"batch_size": batch_size, "lr": lr_val, "max_epochs": max_epochs, "seed": seed_k}
+
+            if chosen_alg == "Adam":
+                th_w, _ = _train_adam_with_val_f1(
+                    theta0, layers, dataset_dict["X_tr"], dataset_dict["Y_tr"],
+                    dataset_dict["X_va"], dataset_dict["Y_va"], dataset_dict["y_va_int"],
+                    task, opts, sample_weights=sample_weights_tr
+                )
+            else:
+                th_w, _ = _train_gd_with_val_f1(
+                    theta0, layers, dataset_dict["X_tr"], dataset_dict["Y_tr"],
+                    dataset_dict["X_va"], dataset_dict["Y_va"], dataset_dict["y_va_int"],
+                    task, opts, sample_weights=sample_weights_tr
+                )
+
+            probs_te, logits_te, _, _ = forward_pass(th_w, layers, dataset_dict["X_te"], task=task)
+            m_def = compute_full_eval_metrics(
+                dataset_dict["y_te_int"], dataset_dict["Y_te"], logits_te, probs_te, task=task, threshold=0.5
+            )
+            weighted_metrics_def[(a_idx, k)] = m_def
+
+            if task == "binary":
+                probs_va, _, _, _ = forward_pass(th_w, layers, dataset_dict["X_va"], task=task)
+                tau_w, _ = find_optimal_threshold_val(dataset_dict["y_va_int"], probs_va)
+                weighted_thresholds[a_idx, k] = tau_w
+                weighted_metrics_tuned[(a_idx, k)] = compute_full_eval_metrics(
+                    dataset_dict["y_te_int"], dataset_dict["Y_te"], logits_te, probs_te, task=task, threshold=tau_w
+                )
+            else:
+                weighted_metrics_tuned[(a_idx, k)] = m_def
+
+        # Extrai comparação direta com Step 7 (sem pesos)
+        unw_def = [exp_res_unweighted["test_metrics_default"][(a_idx, alg_idx_ref, k)] for k in range(n_runs)]
+        w_def = [weighted_metrics_def[(a_idx, k)] for k in range(n_runs)]
+
+        print(f"Arquitetura {aid} ({chosen_alg}):")
+        print(f"  Sem pesos (tau=0.5)  -> Acc: {np.mean([m['accuracy'] for m in unw_def]):.4f} | "
+              f"BalAcc: {np.mean([m['balanced_accuracy'] for m in unw_def]):.4f} | "
+              f"Macro-F1: {np.mean([m['f1_macro'] for m in unw_def]):.4f}")
+        print(f"  Com pesos (tau=0.5)  -> Acc: {np.mean([m['accuracy'] for m in w_def]):.4f} | "
+              f"BalAcc: {np.mean([m['balanced_accuracy'] for m in w_def]):.4f} | "
+              f"Macro-F1: {np.mean([m['f1_macro'] for m in w_def]):.4f}")
+        if task == "binary":
+            unw_tun = [exp_res_unweighted["test_metrics_tuned_th"][(a_idx, alg_idx_ref, k)] for k in range(n_runs)]
+            w_tun = [weighted_metrics_tuned[(a_idx, k)] for k in range(n_runs)]
+            print(f"  Sem pesos (tau* val) -> Acc: {np.mean([m['accuracy'] for m in unw_tun]):.4f} | "
+                  f"BalAcc: {np.mean([m['balanced_accuracy'] for m in unw_tun]):.4f} | "
+                  f"Macro-F1: {np.mean([m['f1_macro'] for m in unw_tun]):.4f} | "
+                  f"tau*={np.mean(exp_res_unweighted['selected_thresholds'][a_idx, alg_idx_ref]):.3f}")
+            print(f"  Com pesos (tau* val) -> Acc: {np.mean([m['accuracy'] for m in w_tun]):.4f} | "
+                  f"BalAcc: {np.mean([m['balanced_accuracy'] for m in w_tun]):.4f} | "
+                  f"Macro-F1: {np.mean([m['f1_macro'] for m in w_tun]):.4f} | "
+                  f"tau*={np.mean(weighted_thresholds[a_idx]):.3f}")
+        print("-" * 88)
+
+    return {
+        "chosen_alg": chosen_alg,
+        "alg_idx_ref": alg_idx_ref,
+        "task": task,
+        "class_weights": cw,
+        "weighted_metrics_def": weighted_metrics_def,
+        "weighted_metrics_tuned": weighted_metrics_tuned,
+        "weighted_thresholds": weighted_thresholds,
+        "n_runs": n_runs,
+    }
