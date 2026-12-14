@@ -300,7 +300,7 @@ Todas as métricas de avaliação, matriz de confusão, \textit{precision}, \tex
 O ajuste da taxa de aprendizagem ($\eta$) dos otimizadores estocásticos (\textit{Mini-batch Gradient Descent} e Adam) foi realizado exclusivamente sobre o conjunto de validação, separadamente para cada problema e arquitetura (\texttt{tune\_learning\_rates}). O tamanho do \textit{mini-batch} foi fixado em $B = 32$ para ambos os algoritmos, equilibrando variância estocástica e eficiência computacional.
 
 \subsubsection{Protocolo de Pesquisa e Critério de Seleção}
-Avaliou-se uma grelha logarítmica de $7$ valores espaçados uniformemente em escala logarítmica entre $10^{-4}$ e $10^{0}$ ($\eta \in \{1{,}00\times 10^{-4},\, 4{,}64\times 10^{-4},\, 2{,}15\times 10^{-3},\, 1{,}00\times 10^{-2},\, 4{,}64\times 10^{-2},\, 2{,}15\times 10^{-1},\, 1{,}00\}$). Esta amplitude permite acomodar tanto passos conservadores exigidos pela normalização adaptativa de momentos do Adam como passos mais elevados necessários ao \textit{Mini-batch GD} na minimização da entropia cruzada. Para cada configuração, executaram-se $5$ repetições independentes de $80$ épocas utilizando as seeds $101$ a $105$, estritamente disjuntas das sementes $1$ a $30$ reservadas para a avaliação final, prevenindo qualquer enviesamento na seleção.
+Avaliou-se uma grelha logarítmica de $7$ valores espaçados uniformemente em escala logarítmica entre $10^{-4}$ e $10^{0}$ ($\eta \in \{1{,}00\times 10^{-4},\, 4{,}64\times 10^{-4},\, 2{,}15\times 10^{-3},\, 1{,}00\times 10^{-2},\, 4{,}64\times 10^{-2},\, 2{,}15\times 10^{-1},\, 1{,}00\}$). Esta amplitude permite acomodar tanto passos conservadores exigidos pela normalização adaptativa de momentos do Adam como passos mais elevados necessários ao \textit{Mini-batch GD} na minimização da entropia cruzada. Para cada configuração, executaram-se $5$ repetições independentes de $80$ épocas utilizando as seeds $101$ a $105$, estritamente disjuntas das seeds $1$ a $30$ reservadas para a avaliação final, prevenindo qualquer enviesamento na seleção.
 
 O critério de seleção adotado foi a \textbf{mediana da entropia cruzada mínima obtida na validação} ao longo das $5$ repetições (Figuras~\ref{fig:tuning_bank} e~\ref{fig:tuning_ctg}). A escolha da mediana da \textit{cross-entropy} justifica-se por duas razões: (i) trata-se de uma regra de pontuação estritamente própria (\textit{strictly proper scoring rule}) que avalia diretamente a calibração probabilística sem depender do limiar de decisão, e (ii) a mediana garante robustez contra eventuais execuções divergentes em taxas de aprendizagem elevadas.
 
@@ -355,11 +355,25 @@ Por ser um método Quasi-Newton determinístico (\textit{full-batch}) que aproxi
 
 
 \subsection{Experimentos Finais}
+\label{subsec:final_experiments}
+
+A avaliação experimental final abrangeu todas as $18$ combinações ($2$ conjuntos de dados $\times$ $3$ arquiteturas $\times$ $3$ algoritmos de treino), utilizando os hiperparâmetros selecionados no Step~6 e um orçamento computacional igualitário de $120$ \textit{epoch-equivalents} (onde cada avaliação do gradiente sobre o conjunto de treino completo no BFGS, incluindo as avaliações gastas na pesquisa linear de Wolfe equivale a uma passagem completa pelos dados). Para cada par problema--arquitetura, executaram-se $30$ repetições independentes utilizando as seeds $1$ a $30$. Na repetição $k$, os três otimizadores partiram exatamente do mesmo vetor de pesos iniciais $\boldsymbol{\theta}_0^{(k)}$, garantindo uma comparação estatística emparelhada.
+
+\subsubsection{Protocolo de Registo e Prevenção de Data Leakage}
+Ao longo de cada execução, registaram-se época a época a perda de treino, a perda de validação (entropia cruzada) e a \textit{macro}-F1 de validação, além do número acumulado de avaliações completas de gradiente, tempo de execução e indicadores de estabilidade numérica (\texttt{diverged = False} em todas as $540$ execuções totais). O modelo final de cada repetição foi selecionado exclusivamente pelo mínimo da perda de validação, sem qualquer acesso ao conjunto de teste durante o treino, ajuste de hiperparâmetros ou seleção de épocas.
+
+No problema binário (\textit{Bank Marketing}), além da avaliação com o limiar padrão $\tau = 0{,}5$, determinou-se para cada modelo um limiar ótimo $\tau^*$ exclusivamente sobre as probabilidades do conjunto de validação, maximizando o F1 da classe positiva (\texttt{yes}). Apenas após fixar os pesos e os limiares é que o conjunto de teste foi avaliado uma única vez. Adicionalmente, validou-se a otimização de classificadores lineares através de validação cruzada estratificada de $5$ partições (\textit{Stratified 5-Fold CV}, \texttt{stratified\_kfold\_cv\_logistic}) implementada de raiz, identificando $\eta = 0{,}1$ como taxa ótima tanto no \textit{Bank} como no \textit{CTG}.
+
+\subsubsection{Síntese dos Resultados e Efeito da Variável \texttt{duration}}
+As métricas detalhadas das $18$ combinações são analisadas na Secção~\ref{sec:results}, destacando-se desde já dois comportamentos estruturais:
+\begin{itemize}
+    \item \textbf{Convergência e Estabilidade:} Nenhuma das $540$ execuções divergiu. No \textit{Bank Marketing} ($d = 48$), o BFGS alcançou a maior \textit{macro}-F1 média com limiar padrão em todas as arquiteturas (atingindo $0{,}6130 \pm 0{,}0130$ na Arquitetura~B), embora o custo cúbico/quadrático da atualização da inversa da Hessiana ($P = 5\,001$) tenha elevado o tempo médio de treino para $84{,}60$~s na Arquitetura~B (contra $1{,}53$~s na Arquitetura~A). Em contraste, no \textit{Cardiotocography} ($K = 3$), o \textit{Mini-batch GD} obteve o melhor desempenho global nas três arquiteturas, atingindo $92{,}02\% \pm 0{,}63\%$ de exatidão e $0{,}8448 \pm 0{,}0158$ de \textit{macro}-F1 na Arquitetura~B em apenas $1{,}59$~s por execução.
+    \item \textbf{Impacto da inclusão de \texttt{duration} (Estudo Adicional do Step~3):} Repetindo as $30$ execuções na Arquitetura~A com Adam incluindo $\ln(1 + \texttt{duration})$ ($d = 49$), a \textit{macro}-F1 no teste saltou de $0{,}5868 \pm 0{,}0147$ para $0{,}6958 \pm 0{,}0185$ ($+0{,}1090$), com ROC-AUC de $0{,}8965 \pm 0{,}0041$ e \textit{Average Precision} de $0{,}4987 \pm 0{,}0152$. Este salto confirma o forte poder discriminativo \textit{post-hoc} da duração da chamada e valida a decisão metodológica de a excluir no modelo preditivo realista pré-contacto.
+\end{itemize}
 
 \subsection{Estudo de Desequilíbrio}
 
 \section{Resultados}
-
 
 \section{Discussão}
 
