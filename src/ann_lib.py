@@ -2409,3 +2409,546 @@ def run_imbalance_study(dataset_dict: dict,exp_res_unweighted: dict,tuning_res: 
         "weighted_thresholds": weighted_thresholds,
         "n_runs": n_runs,
     }
+
+
+# STEP 9
+def eval_reference_baselines(dataset_dict: dict, dataset_name: str) -> dict:
+    """
+    Avalia os dois modelos de referência exigidos no Step 9 sobre o conjunto de teste:
+      1. Majority-Class Classifier (prevê sempre a classe mais frequente no treino)
+      2. Logistic Regression (binária ou multinomial via scikit-learn)
+
+    Parâmetros:
+        - dataset_dict : dict (dicionário com X_tr, Y_tr, X_te, Y_te, y_tr_int, y_te_int, task)
+        - dataset_name : str (nome do dataset)
+    Retorna:    
+    - dict (dicionário com métricas de avaliação para cada modelo de referência)
+    """
+    from sklearn.linear_model import LogisticRegression
+
+    X_tr, y_tr = dataset_dict["X_tr"], dataset_dict["y_tr_int"]
+    X_te, y_te, Y_te = dataset_dict["X_te"], dataset_dict["y_te_int"], dataset_dict["Y_te"]
+    task = dataset_dict["task"]
+    n_classes = Y_te.shape[1] if task == "multiclass" else 2
+
+    # 1. Majority-Class Classifier
+    vals, counts = np.unique(y_tr, return_counts=True)
+    maj_class = int(vals[np.argmax(counts)])
+    if task == "binary":
+        probs_maj = np.full((len(y_te), 1), float(maj_class), dtype=np.float64)
+        logits_maj = np.full((len(y_te), 1), 10.0 if maj_class == 1 else -10.0, dtype=np.float64)
+    else:
+        probs_maj = np.zeros((len(y_te), n_classes), dtype=np.float64)
+        probs_maj[:, maj_class] = 1.0
+        logits_maj = np.full((len(y_te), n_classes), -10.0, dtype=np.float64)
+        logits_maj[:, maj_class] = 10.0
+
+    m_maj = compute_full_eval_metrics(y_te, Y_te, logits_maj, probs_maj, task=task, threshold=0.5)
+
+    # 2. Logistic Regression (scikit-learn)
+    clf = LogisticRegression(max_iter=1000, random_state=42)
+    clf.fit(X_tr, y_tr)
+    raw_probs = clf.predict_proba(X_te)
+    logits_lr = clf.decision_function(X_te)
+    if task == "binary":
+        probs_lr = raw_probs[:, 1:2]
+        logits_lr = logits_lr.reshape(-1, 1)
+    else:
+        probs_lr = raw_probs
+
+    m_lr = compute_full_eval_metrics(y_te, Y_te, logits_lr, probs_lr, task=task, threshold=0.5)
+
+    print("=" * 88)
+    print(f" STEP 9 - MODELOS DE REFERÊNCIA (CONJUNTO DE TESTE): {dataset_name}")
+    print("=" * 88)
+    print(f"  Majority Class (c={maj_class}) -> Acc: {m_maj['accuracy']:.4f} | "
+          f"BalAcc: {m_maj['balanced_accuracy']:.4f} | Macro-F1: {m_maj['f1_macro']:.4f}")
+    extra_lr = f" | ROC-AUC: {m_lr['roc_auc']:.4f} | AP: {m_lr['average_precision']:.4f}" if task == "binary" else f" | ROC-AUC(OvR): {m_lr['roc_auc']:.4f}"
+    print(f"  Logistic Regression    -> Acc: {m_lr['accuracy']:.4f} | "
+          f"BalAcc: {m_lr['balanced_accuracy']:.4f} | Macro-F1: {m_lr['f1_macro']:.4f}{extra_lr}")
+    print("=" * 88 + "\n")
+
+    return {"majority": m_maj, "logistic_regression": m_lr}
+
+
+def print_summary_tables(exp_res: dict) -> None:
+    """
+    Imprime as duas tabelas resumo 3x3 exigidas no Step 9 para um dataset:
+      - Tabela 1: Test Accuracy (M±Std), Macro-F1 (M±Std), Mediana, Melhor, Pior e Tempo médio.
+      - Tabela 2: Balanced Accuracy, Micro-F1, Test CE e ROC-AUC / AP (ou métricas por classe).
+    
+    Parâmetros:
+        - exp_res : dict (dicionário com resultados das experiências finais do Step 7)
+    Retorna:
+        - None (imprime as tabelas no console)
+    """
+    arch_ids = exp_res["arch_ids"]
+    alg_names = exp_res["alg_names"]
+    n_runs = exp_res["n_runs"]
+    task = exp_res["task"]
+
+    print("=" * 104)
+    print(f" TABELA 1 (3x3): {exp_res['dataset_name']} — Accuracy, Macro-F1 e Tempo (30 runs, threshold=0.5)")
+    print("=" * 104)
+    print(f"{'Arq':<4} | {'Alg':<5} | {'Accuracy (M±Std)':<18} | {'Macro-F1 (M±Std)':<18} | "
+          f"{'Med F1':>7} | {'Melhor':>7} | {'Pior':>7} | {'Tempo(s)':>8}")
+    print("-" * 104)
+    for a_idx, aid in enumerate(arch_ids):
+        for alg_idx, alg in enumerate(alg_names):
+            ms = [exp_res["test_metrics_default"][(a_idx, alg_idx, k)] for k in range(n_runs)]
+            accs = np.array([m["accuracy"] for m in ms])
+            f1s = np.array([m["f1_macro"] for m in ms])
+            tms = exp_res["train_time"][a_idx, alg_idx, :]
+            print(f"{aid:<4} | {alg:<5} | {np.mean(accs):.4f} ± {np.std(accs):.4f}  | "
+                  f"{np.mean(f1s):.4f} ± {np.std(f1s):.4f}  | "
+                  f"{np.median(f1s):7.4f} | {np.max(f1s):7.4f} | {np.min(f1s):7.4f} | {np.mean(tms):8.2f}")
+        if a_idx < 2:
+            print("-" * 104)
+    print("=" * 104 + "\n")
+
+    print("=" * 104)
+    print(f" TABELA 2 (3x3): {exp_res['dataset_name']} — Restantes Métricas de Teste (Média ± Std, 30 runs)")
+    print("=" * 104)
+    if task == "binary":
+        print(f"{'Arq':<4} | {'Alg':<5} | {'Bal. Acc':<15} | {'Test CE':<15} | {'ROC-AUC':<15} | {'Avg Prec (PR)':<15} | {'F1+(tau*)':<15}")
+        print("-" * 104)
+        for a_idx, aid in enumerate(arch_ids):
+            for alg_idx, alg in enumerate(alg_names):
+                ms = [exp_res["test_metrics_default"][(a_idx, alg_idx, k)] for k in range(n_runs)]
+                ms_t = [exp_res["test_metrics_tuned_th"][(a_idx, alg_idx, k)] for k in range(n_runs)]
+                bacc = [m["balanced_accuracy"] for m in ms]
+                ce = [m["cross_entropy"] for m in ms]
+                auc = [m["roc_auc"] for m in ms]
+                ap = [m["average_precision"] for m in ms]
+                f1p_t = [m["f1_pos"] for m in ms_t]
+                print(f"{aid:<4} | {alg:<5} | {np.mean(bacc):.4f}±{np.std(bacc):.4f} | "
+                      f"{np.mean(ce):.4f}±{np.std(ce):.4f} | "
+                      f"{np.mean(auc):.4f}±{np.std(auc):.4f} | "
+                      f"{np.mean(ap):.4f}±{np.std(ap):.4f} | "
+                      f"{np.mean(f1p_t):.4f}±{np.std(f1p_t):.4f}")
+            if a_idx < 2:
+                print("-" * 104)
+    else:
+        print(f"{'Arq':<4} | {'Alg':<5} | {'Bal. Acc':<15} | {'Micro-F1':<15} | {'Test CE':<15} | {'ROC-AUC(OvR)':<15} | {'F1 Pathologic':<15}")
+        print("-" * 104)
+        for a_idx, aid in enumerate(arch_ids):
+            for alg_idx, alg in enumerate(alg_names):
+                ms = [exp_res["test_metrics_default"][(a_idx, alg_idx, k)] for k in range(n_runs)]
+                bacc = [m["balanced_accuracy"] for m in ms]
+                mif1 = [m["f1_micro"] for m in ms]
+                ce = [m["cross_entropy"] for m in ms]
+                auc = [m["roc_auc"] for m in ms]
+                f1_p = [m["f1_per_class"][2] for m in ms]
+                print(f"{aid:<4} | {alg:<5} | {np.mean(bacc):.4f}±{np.std(bacc):.4f} | "
+                      f"{np.mean(mif1):.4f}±{np.std(mif1):.4f} | "
+                      f"{np.mean(ce):.4f}±{np.std(ce):.4f} | "
+                      f"{np.mean(auc):.4f}±{np.std(auc):.4f} | "
+                      f"{np.mean(f1_p):.4f}±{np.std(f1_p):.4f}")
+            if a_idx < 2:
+                print("-" * 104)
+    print("=" * 104 + "\n")
+
+
+def plot_training_progress(exp_res: dict, fig_dir: str) -> None:
+    """
+    Gera 6 figuras por dataset (3 vs epoch-equivalents + 3 vs tempo decorrido),
+    mostrando mediana e intervalo interquartil (Q25-Q75) em escala vertical logarítmica.
+
+    Parâmetros:
+        - exp_res : dict (dicionário com resultados das experiências finais do Step 7)
+        - fig_dir : str (diretório onde as figuras serão salvas)
+    Retorna:
+        - None (salva as figuras no diretório especificado)
+    """
+    os.makedirs(fig_dir, exist_ok=True)
+    arch_ids = exp_res["arch_ids"]
+    alg_names = exp_res["alg_names"]
+    max_ep = exp_res["max_epochs"]
+    n_runs = exp_res["n_runs"]
+    ds_lower = exp_res["dataset_name"].lower()
+    ep_grid = np.arange(1, max_ep + 1, dtype=np.float64)
+    colors = ["#C44E52", "#55A868", "#4C72B0"]
+
+    for a_idx, aid in enumerate(arch_ids):
+        tr_all = np.zeros((3, n_runs, max_ep), dtype=np.float64)
+        va_all = np.zeros((3, n_runs, max_ep), dtype=np.float64)
+        tm_all = np.zeros((3, n_runs, max_ep), dtype=np.float64)
+
+        for alg_idx in range(3):
+            for k in range(n_runs):
+                hs = exp_res["histories"][(a_idx, alg_idx, k)]
+                eq = hs["epoch_eq"]
+                tr = hs["tr_loss"]
+                va = hs["va_loss"]
+
+                if len(eq) == max_ep and np.all(eq == ep_grid):
+                    tr_interp, va_interp = tr, va
+                else:
+                    # Interpolação step-wise (previous) para grelha comum de epoch-equivalents
+                    indices = np.searchsorted(eq, ep_grid, side="right") - 1
+                    indices = np.clip(indices, 0, len(eq) - 1)
+                    tr_interp = tr[indices]
+                    va_interp = va[indices]
+
+                tr_all[alg_idx, k, :] = np.maximum(tr_interp, 1e-6)
+                va_all[alg_idx, k, :] = np.maximum(va_interp, 1e-6)
+                tm_all[alg_idx, k, :] = np.linspace(0.0, hs["elapsed_time"], max_ep)
+
+        # 1. Progresso vs Epoch-Equivalents (Treino e Validação lado a lado)
+        fig, axes = plt.subplots(1, 2, figsize=(13, 4.6))
+        for panel, (mat_src, title_suffix) in enumerate([(tr_all, "Treino"), (va_all, "Validação")]):
+            ax = axes[panel]
+            for alg_idx, alg in enumerate(alg_names):
+                q25, q50, q75 = np.percentile(mat_src[alg_idx], [25, 50, 75], axis=0)
+                ax.plot(ep_grid, q50, color=colors[alg_idx], linewidth=1.9, label=f"{alg} (Mediana)")
+                ax.fill_between(ep_grid, q25, q75, color=colors[alg_idx], alpha=0.18)
+            ax.set_yscale("log")
+            ax.set_xlim(1, max_ep)
+            ax.set_xlabel("Epoch-Equivalents")
+            ax.set_ylabel("Cross-Entropy (escala log)")
+            ax.set_title(f"{exp_res['dataset_name']} — Arq {aid} ({title_suffix})", fontweight="bold")
+            ax.grid(True, which="both", linestyle="--", alpha=0.45)
+            ax.legend(fontsize=8.5)
+        plt.tight_layout()
+        plt.savefig(os.path.join(fig_dir, f"progress_ep_{ds_lower}_arch{aid}.png"), dpi=300)
+        plt.close(fig)
+
+        # 2. Progresso da Validação vs Tempo Decorrido (s)
+        fig, ax = plt.subplots(figsize=(6.8, 4.4))
+        for alg_idx, alg in enumerate(alg_names):
+            q50_va = np.median(va_all[alg_idx], axis=0)
+            q50_tm = np.median(tm_all[alg_idx], axis=0)
+            ax.plot(q50_tm, q50_va, color=colors[alg_idx], linewidth=1.9, label=alg)
+        ax.set_yscale("log")
+        ax.set_xlabel("Tempo Mediano Decorrido (s)")
+        ax.set_ylabel("Validação Cross-Entropy (escala log)")
+        ax.set_title(f"{exp_res['dataset_name']} — Arq {aid} (Convergência vs Tempo)", fontweight="bold")
+        ax.grid(True, which="both", linestyle="--", alpha=0.45)
+        ax.legend(fontsize=8.5)
+        plt.tight_layout()
+        plt.savefig(os.path.join(fig_dir, f"progress_time_{ds_lower}_arch{aid}.png"), dpi=300)
+        plt.close(fig)
+
+
+def plot_confusion_matrices_grid(exp_res: dict, class_labels: list[str], fig_dir: str) -> None:
+    """
+    Desenha a grelha 3x3 das matrizes de confusão normalizadas por linha
+    (média sobre as 30 runs) implementada de raiz sem scikit-learn/seaborn.
+
+    Parâmetros:
+        - exp_res : dict (dicionário com resultados das experiências finais do Step 7)
+        - class_labels : list[str] (lista de rótulos das classes)
+        - fig_dir : str (diretório onde a figura será salva)
+    Retorna:
+        - None (salva a figura no diretório especificado)
+    """
+    os.makedirs(fig_dir, exist_ok=True)
+    arch_ids = exp_res["arch_ids"]
+    alg_names = exp_res["alg_names"]
+    n_runs = exp_res["n_runs"]
+    ds_lower = exp_res["dataset_name"].lower()
+    K = len(class_labels)
+
+    fig, axes = plt.subplots(3, 3, figsize=(12.5, 11))
+    for a_idx, aid in enumerate(arch_ids):
+        for alg_idx, alg in enumerate(alg_names):
+            ax = axes[a_idx, alg_idx]
+            cms = np.array([exp_res["test_metrics_default"][(a_idx, alg_idx, k)]["confusion_matrix"] for k in range(n_runs)], dtype=np.float64)
+            mean_cm = np.mean(cms, axis=0)
+            row_sums = np.sum(mean_cm, axis=1, keepdims=True)
+            norm_cm = np.divide(mean_cm, row_sums, out=np.zeros_like(mean_cm), where=row_sums > 0) * 100.0
+
+            im = ax.imshow(norm_cm, cmap="Blues", vmin=0.0, vmax=100.0)
+            for r in range(K):
+                for c in range(K):
+                    val = norm_cm[r, c]
+                    txt_col = "white" if val > 55.0 else "black"
+                    ax.text(c, r, f"{val:.1f}%", ha="center", va="center", color=txt_col, fontsize=8.5, fontweight="bold")
+
+            ax.set_xticks(range(K))
+            ax.set_yticks(range(K))
+            ax.set_xticklabels(class_labels, fontsize=8)
+            ax.set_yticklabels(class_labels, fontsize=8)
+            ax.set_title(f"Arq {aid} + {alg}", fontsize=9.5, fontweight="bold")
+            if a_idx == 2:
+                ax.set_xlabel("Previsto", fontsize=8.5)
+            if alg_idx == 0:
+                ax.set_ylabel("Real", fontsize=8.5)
+
+    plt.suptitle(f"Matrizes de Confusão Normalizadas por Linha (Média 30 Runs) — {exp_res['dataset_name']}", fontweight="bold", y=1.01)
+    plt.tight_layout()
+    plt.savefig(os.path.join(fig_dir, f"cm_grid_{ds_lower}.png"), dpi=300, bbox_inches="tight")
+    plt.close(fig)
+
+
+def plot_custom_boxplots(exp_res: dict, fig_dir: str) -> None:
+    """
+    Desenha box plots da macro-F1 final no teste das 9 combinações (3 arqs x 3 algs)
+    implementados inteiramente de raiz
+
+    Parâmetros:
+        - exp_res : dict (dicionário com resultados das experiências finais do Step 7)
+        - fig_dir : str (diretório onde a figura será salva)
+    Retorna:
+        - None (salva a figura no diretório especificado)
+    """
+    os.makedirs(fig_dir, exist_ok=True)
+    arch_ids = exp_res["arch_ids"]
+    alg_names = exp_res["alg_names"]
+    n_runs = exp_res["n_runs"]
+    ds_lower = exp_res["dataset_name"].lower()
+
+    fig, ax = plt.subplots(figsize=(10.5, 4.8))
+    colors = ["#C44E52", "#55A868", "#4C72B0"]
+    labels = []
+    box_w = 0.26
+    pos = 0
+
+    for a_idx, aid in enumerate(arch_ids):
+        for alg_idx, alg in enumerate(alg_names):
+            pos += 1
+            labels.append(f"{aid}-{alg}")
+            vals = np.sort([exp_res["test_metrics_default"][(a_idx, alg_idx, k)]["f1_macro"] for k in range(n_runs)])
+
+            q25, q50, q75 = np.percentile(vals, [25, 50, 75])
+            iqr = q75 - q25
+            low_w = float(np.min(vals[vals >= q25 - 1.5 * iqr]))
+            high_w = float(np.max(vals[vals <= q75 + 1.5 * iqr]))
+            outliers = vals[(vals < low_w) | (vals > high_w)]
+
+            col = colors[alg_idx]
+            rect = plt.Rectangle((pos - box_w, q25), 2 * box_w, q75 - q25, facecolor=col, edgecolor="black", linewidth=1.1, alpha=0.85)
+            ax.add_patch(rect)
+            ax.plot([pos - box_w, pos + box_w], [q50, q50], color="black", linewidth=2.0)
+            ax.plot([pos, pos], [q75, high_w], linestyle="--", color="black", linewidth=1.0)
+            ax.plot([pos, pos], [low_w, q25], linestyle="--", color="black", linewidth=1.0)
+            ax.plot([pos - 0.5 * box_w, pos + 0.5 * box_w], [high_w, high_w], color="black", linewidth=1.2)
+            ax.plot([pos - 0.5 * box_w, pos + 0.5 * box_w], [low_w, low_w], color="black", linewidth=1.2)
+            if len(outliers) > 0:
+                ax.scatter(np.full_like(outliers, pos), outliers, facecolors="white", edgecolors="black", s=24, zorder=4)
+
+    ax.axvline(3.5, linestyle=":", color="gray", linewidth=1.1)
+    ax.axvline(6.5, linestyle=":", color="gray", linewidth=1.1)
+    ax.set_xlim(0.3, 9.7)
+    ax.set_xticks(range(1, 10))
+    ax.set_xticklabels(labels, fontweight="bold")
+    ax.set_ylabel("Test Macro-F1")
+    ax.set_title(f"Distribuição da Macro-F1 de Teste (30 Runs) — {exp_res['dataset_name']}", fontweight="bold")
+    ax.grid(axis="y", linestyle="--", alpha=0.45)
+    plt.tight_layout()
+    plt.savefig(os.path.join(fig_dir, f"boxplot_macro_f1_{ds_lower}.png"), dpi=300)
+    plt.close(fig)
+
+
+def plot_roc_pr_curves_binary(exp_res_bank: dict, bank_dict: dict, fig_dir: str) -> None:
+    """
+    Constrói de raiz e guarda as curvas ROC e Precision-Recall
+    no conjunto de teste do Bank Marketing para a run mediana de cada arquitetura com o seu melhor algoritmo.
+
+    Parâmetros:
+        - exp_res_bank : dict (dicionário com resultados das experiências finais do Step 7 para o Bank Marketing)
+        - bank_dict : dict (dicionário com X_te, y_te_int do Bank Marketing)
+        - fig_dir : str (diretório onde a figura será salva)
+    Retorna:
+        - None (salva a figura no diretório especificado)
+    """
+    os.makedirs(fig_dir, exist_ok=True)
+    arch_ids = exp_res_bank["arch_ids"]
+    alg_names = exp_res_bank["alg_names"]
+    n_runs = exp_res_bank["n_runs"]
+    d_in = bank_dict["X_te"].shape[1]
+    y_te = bank_dict["y_te_int"]
+
+    fig, axes = plt.subplots(1, 2, figsize=(12.5, 5.0))
+    colors = ["#4C72B0", "#55A868", "#DD8452"]
+
+    for a_idx, aid in enumerate(arch_ids):
+        # Escolhe o algoritmo com maior mediana de ROC-AUC (ou Macro-F1)
+        med_aucs = [
+            np.median([exp_res_bank["test_metrics_default"][(a_idx, j, k)]["roc_auc"] for k in range(n_runs)])
+            for j in range(3)
+        ]
+        best_alg = int(np.argmax(med_aucs))
+
+        # Seleciona a run mediana desse algoritmo
+        run_aucs = np.array([exp_res_bank["test_metrics_default"][(a_idx, best_alg, k)]["roc_auc"] for k in range(n_runs)])
+        med_k = int(np.argsort(run_aucs)[n_runs // 2])
+
+        layers = build_arch(d_in, aid, d_out=1)
+        th_med = exp_res_bank["best_thetas"][(a_idx, best_alg, med_k)]
+        probs_te, _, _, _ = forward_pass(th_med, layers, bank_dict["X_te"], task="binary")
+        scores = probs_te.ravel()
+
+        # Cálculo de raiz das curvas ROC e PR ordenando os scores decrescentemente
+        order = np.argsort(-scores, kind="mergesort")
+        y_ord = y_te[order]
+        P_tot = float(np.sum(y_te == 1))
+        N_tot = float(np.sum(y_te == 0))
+
+        tps = np.cumsum(y_ord == 1).astype(np.float64)
+        fps = np.cumsum(y_ord == 0).astype(np.float64)
+
+        tpr = np.concatenate(([0.0], tps / P_tot))
+        fpr = np.concatenate(([0.0], fps / N_tot))
+        prec = np.concatenate(([1.0], tps / (tps + fps)))
+        rec = np.concatenate(([0.0], tps / P_tot))
+
+        auc_val = _binary_roc_auc_from_scratch(y_te, scores)
+        ap_val = _average_precision_from_scratch(y_te, scores)
+        lbl = f"Arq {aid} + {alg_names[best_alg]} (AUC={auc_val:.3f}, AP={ap_val:.3f})"
+
+        axes[0].plot(fpr, tpr, color=colors[a_idx], linewidth=1.9, label=lbl)
+        axes[1].plot(rec, prec, color=colors[a_idx], linewidth=1.9, label=lbl)
+
+    axes[0].plot([0, 1], [0, 1], linestyle="--", color="gray", linewidth=1.1, label="Aleatório (AUC=0.500)")
+    axes[0].set_xlabel("False Positive Rate (1 - Especificidade)")
+    axes[0].set_ylabel("True Positive Rate (Recall)")
+    axes[0].set_title("Curvas ROC no Teste — Bank Marketing", fontweight="bold")
+    axes[0].grid(True, linestyle="--", alpha=0.45)
+    axes[0].legend(fontsize=8.5, loc="lower right")
+
+    pos_rate = float(np.mean(y_te == 1))
+    axes[1].axhline(pos_rate, linestyle="--", color="gray", linewidth=1.1, label=f"Baseline ({pos_rate:.3f})")
+    axes[1].set_xlabel("Recall (Sensibilidade)")
+    axes[1].set_ylabel("Precision")
+    axes[1].set_title("Curvas Precision-Recall no Teste — Bank Marketing", fontweight="bold")
+    axes[1].grid(True, linestyle="--", alpha=0.45)
+    axes[1].legend(fontsize=8.5, loc="upper right")
+
+    plt.tight_layout()
+    plt.savefig(os.path.join(fig_dir, "roc_pr_bank.png"), dpi=300)
+    plt.close(fig)
+
+
+def plot_ctg_per_class_bars(exp_res_ctg: dict, fig_dir: str) -> None:
+    """
+    Gráfico de barras de Precision, Recall e F1 por classe (Normal, Suspect, Pathologic)
+    no conjunto de teste do CTG para o melhor algoritmo de cada arquitetura (média ± std em 30 runs).
+
+    Parâmetros:
+        - exp_res_ctg : dict (dicionário com resultados das experiências finais do Step 7 para o CTG)
+        - fig_dir : str (diretório onde a figura será salva)
+    Retorna:
+        - None (salva a figura no diretório especificado)
+    """
+    os.makedirs(fig_dir, exist_ok=True)
+    arch_ids = exp_res_ctg["arch_ids"]
+    alg_names = exp_res_ctg["alg_names"]
+    n_runs = exp_res_ctg["n_runs"]
+    class_names = ["Normal (1)", "Suspect (2)", "Pathologic (3)"]
+
+    fig, axes = plt.subplots(1, 3, figsize=(14.5, 4.5), sharey=True)
+    x = np.arange(3)
+    width = 0.25
+
+    for a_idx, aid in enumerate(arch_ids):
+        med_f1s = [
+            np.median([exp_res_ctg["test_metrics_default"][(a_idx, j, k)]["f1_macro"] for k in range(n_runs)])
+            for j in range(3)
+        ]
+        best_alg = int(np.argmax(med_f1s))
+        ms = [exp_res_ctg["test_metrics_default"][(a_idx, best_alg, k)] for k in range(n_runs)]
+
+        prec_m = np.mean([m["precision_per_class"] for m in ms], axis=0)
+        prec_s = np.std([m["precision_per_class"] for m in ms], axis=0)
+        rec_m = np.mean([m["recall_per_class"] for m in ms], axis=0)
+        rec_s = np.std([m["recall_per_class"] for m in ms], axis=0)
+        f1_m = np.mean([m["f1_per_class"] for m in ms], axis=0)
+        f1_s = np.std([m["f1_per_class"] for m in ms], axis=0)
+
+        ax = axes[a_idx]
+        ax.bar(x - width, prec_m, width, yerr=prec_s, capsize=3, color="#4C72B0", edgecolor="black", label="Precision")
+        ax.bar(x, rec_m, width, yerr=rec_s, capsize=3, color="#55A868", edgecolor="black", label="Recall")
+        ax.bar(x + width, f1_m, width, yerr=f1_s, capsize=3, color="#DD8452", edgecolor="black", label="F1-Score")
+
+        ax.set_xticks(x)
+        ax.set_xticklabels(class_names, fontsize=8.5)
+        ax.set_ylim(0, 1.08)
+        ax.set_title(f"CTG — Arq {aid} ({alg_names[best_alg]})", fontweight="bold")
+        if a_idx == 0:
+            ax.set_ylabel("Pontuação no Teste (Média ± Std)")
+            ax.legend(fontsize=8.5, loc="lower left")
+        ax.grid(axis="y", linestyle="--", alpha=0.45)
+
+    plt.tight_layout()
+    plt.savefig(os.path.join(fig_dir, "ctg_per_class_metrics.png"), dpi=300)
+    plt.close(fig)
+
+
+def plot_imbalance_comparison(exp_res_unweighted: dict,imb_res: dict,dataset_name: str,fig_dir: str) -> None:
+    """
+    Gera a figura comparativa do Step 8 entre perda sem pesos vs perda ponderada por classe
+    
+    Parâmetros:
+        - exp_res_unweighted : dict (dicionário com resultados das experiências finais do Step 7 sem pesos)
+        - imb_res : dict (dicionário com resultados das experiências finais do Step 7 com pesos)
+        - dataset_name : str (nome do dataset)
+        - fig_dir : str (diretório onde a figura será salva)
+    Retorna:
+        - None (salva a figura no diretório especificado)
+    """
+    os.makedirs(fig_dir, exist_ok=True)
+    arch_ids = ["A", "B", "C"]
+    alg_idx = imb_res["alg_idx_ref"]
+    n_runs = imb_res["n_runs"]
+    task = imb_res["task"]
+
+    fig, axes = plt.subplots(1, 3, figsize=(14.5, 4.5), sharey=True)
+    x = np.arange(3)
+
+    if task == "binary":
+        w = 0.19
+        for a_idx, aid in enumerate(arch_ids):
+            u_def = [exp_res_unweighted["test_metrics_default"][(a_idx, alg_idx, k)] for k in range(n_runs)]
+            u_tun = [exp_res_unweighted["test_metrics_tuned_th"][(a_idx, alg_idx, k)] for k in range(n_runs)]
+            w_def = [imb_res["weighted_metrics_def"][(a_idx, k)] for k in range(n_runs)]
+            w_tun = [imb_res["weighted_metrics_tuned"][(a_idx, k)] for k in range(n_runs)]
+
+            def _vals(lst):
+                return [
+                    np.mean([m["balanced_accuracy"] for m in lst]),
+                    np.mean([m["f1_macro"] for m in lst]),
+                    np.mean([m["recall_pos"] for m in lst]),
+                ]
+
+            ax = axes[a_idx]
+            ax.bar(x - 1.5 * w, _vals(u_def), w, color="#4C72B0", edgecolor="black", label="Sem pesos (τ=0.5)")
+            ax.bar(x - 0.5 * w, _vals(u_tun), w, color="#64B5CD", edgecolor="black", label="Sem pesos (τ* val)")
+            ax.bar(x + 0.5 * w, _vals(w_def), w, color="#DD8452", edgecolor="black", label="Com pesos (τ=0.5)")
+            ax.bar(x + 1.5 * w, _vals(w_tun), w, color="#C44E52", edgecolor="black", label="Com pesos (τ* val)")
+            ax.set_xticks(x)
+            ax.set_xticklabels(["Bal. Acc", "Macro-F1", "Recall (yes)"])
+            ax.set_ylim(0, 1.0)
+            ax.set_title(f"{dataset_name} — Arq {aid} ({imb_res['chosen_alg']})", fontweight="bold")
+            if a_idx == 0:
+                ax.set_ylabel("Média no Teste (30 runs)")
+                ax.legend(fontsize=7.5, loc="upper left")
+            ax.grid(axis="y", linestyle="--", alpha=0.45)
+    else:
+        w = 0.30
+        for a_idx, aid in enumerate(arch_ids):
+            u_def = [exp_res_unweighted["test_metrics_default"][(a_idx, alg_idx, k)] for k in range(n_runs)]
+            w_def = [imb_res["weighted_metrics_def"][(a_idx, k)] for k in range(n_runs)]
+
+            def _vals_mc(lst):
+                return [
+                    np.mean([m["balanced_accuracy"] for m in lst]),
+                    np.mean([m["f1_macro"] for m in lst]),
+                    np.mean([m["recall_per_class"][2] for m in lst]),
+                ]
+
+            ax = axes[a_idx]
+            ax.bar(x - 0.5 * w, _vals_mc(u_def), w, color="#4C72B0", edgecolor="black", label="Sem pesos")
+            ax.bar(x + 0.5 * w, _vals_mc(w_def), w, color="#C44E52", edgecolor="black", label="Com pesos (w_c)")
+            ax.set_xticks(x)
+            ax.set_xticklabels(["Bal. Acc", "Macro-F1", "Recall Pathologic"])
+            ax.set_ylim(0, 1.05)
+            ax.set_title(f"{dataset_name} — Arq {aid} ({imb_res['chosen_alg']})", fontweight="bold")
+            if a_idx == 0:
+                ax.set_ylabel("Média no Teste (30 runs)")
+                ax.legend(fontsize=8.5, loc="lower right")
+            ax.grid(axis="y", linestyle="--", alpha=0.45)
+
+    plt.tight_layout()
+    plt.savefig(os.path.join(fig_dir, f"imbalance_{dataset_name.lower()}.png"), dpi=300)
+    plt.close(fig)
