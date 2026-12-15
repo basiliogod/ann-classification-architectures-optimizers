@@ -1641,7 +1641,7 @@ def tune_learning_rates(dataset_dict: dict,dataset_name: str,lr_grid: np.ndarray
     fname = f"tuning_{dataset_name.lower()}.png"
     plt.savefig(os.path.join(fig_dir, fname), dpi=300)
     plt.show()
-    (fig)
+    plt.close(fig)
 
     return {
         "dataset_name": dataset_name,
