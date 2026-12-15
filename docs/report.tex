@@ -21,7 +21,7 @@
 
 \begin{document}
 
-\title{}
+\title{Arquiteturas de Redes Neuronais e Algoritmos de Otimização em Tarefas de Classificação Binária e Multiclasse}
 
 \author{\IEEEauthorblockN{Guilherme Basílio - 2100123}
 \IEEEauthorblockA{\textit{Faculdade de Ciências Exatas e da Engenharia} \\
@@ -39,16 +39,35 @@ Funchal, Portugal \\
 \maketitle
 
 \begin{abstract}
-
+Este trabalho apresenta a conceção, implementação de raiz em Python/NumPy e avaliação experimental comparativa de redes neuronais totalmente conectadas aplicadas a problemas de classificação tabular desequilibrada. Partindo de uma arquitetura modular migrada de MATLAB/GNU Octave, desenvolveram-se formulações numericamente estáveis para classificação binária (entropia cruzada binária sobre \textit{logits}) e multiclasse (\textit{softmax} com \textit{log-sum-exp}), verificadas analiticamente por diferenças finitas centradas ($< 8{,}5 \times 10^{-5}$ de erro relativo) e validadas contra implementações de referência à precisão de máquina. Avaliaram-se $18$ combinações experimentais ($2$ conjuntos de dados - \textit{Bank Marketing} e \textit{Cardiotocography} - $\times$ $3$ arquiteturas: referência, larga e profunda $\times$ $3$ otimizadores: \textit{Mini-batch Gradient Descent}, BFGS com pesquisa linear de Strong Wolfe e Adam) ao longo de $30$ inicializações emparelhadas sob orçamento igualitário de $120$ \textit{epoch-equivalents}. Os resultados demonstram que arquiteturas largas de uma camada escondida superam consistentemente a Regressão Logística e o classificador maioritário, atingindo $\text{ROC-AUC} = 0{,}7338$ no \textit{Bank Marketing} e $92{,}02\%$ de exatidão ($\text{macro-F1} = 0{,}8448$) no \textit{Cardiotocography}. O estudo do desequilíbrio entre classes evidencia ainda que o ajuste do limiar de decisão na validação maximiza a \textit{macro}-F1 ($0{,}6602$) no problema binário ruidoso, enquanto a ponderação inversa da frequência na função de custo eleva a \textit{balanced accuracy} para $89{,}71\%$ no problema clínico multiclasse sem penalizar a exatidão global.
 \end{abstract}
 
 \begin{IEEEkeywords}
-
+Redes Neuronais Artificiais, Classificação Binária e Multiclasse, Otimização de Primeira e Segunda Ordem, Desequilíbrio de Classes, Validação Estratificada.
 \end{IEEEkeywords}
 
 \section{Introdução}
+\label{sec:introduction}
+
+As redes neuronais artificiais totalmente conectadas (\textit{Multilayer Perceptrons}) constituem aproximadores universais capazes de modelar fronteiras de decisão altamente não lineares em dados tabulares heterogéneos. Contudo, na transição da regressão para a classificação em domínios reais, o desempenho e a fiabilidade de um modelo dependem criticamente de três fatores interligados: a estabilidade numérica da formulação probabilística e do cálculo de gradientes, a interação entre a topologia da rede (largura versus profundidade) e o algoritmo de otimização, e o tratamento explícito do desequilíbrio entre classes.
+
+Neste trabalho, estende-se uma biblioteca modular de redes neuronais previamente desenvolvida em MATLAB/GNU~Octave para tarefas de regressão, migrando-a integralmente para Python/NumPy (\texttt{ann\_lib.py}) e adaptando-a à classificação binária e multiclasse sem recurso a bibliotecas de aprendizagem automática no núcleo de treino ou avaliação. O estudo empírico incide sobre dois problemas públicos de referência com características estruturais complementares:
+\begin{enumerate}
+    \item \textbf{Bank Marketing:} Um problema de classificação binária de grande dimensão ($n = 45\,211$ observações, $d = 48$ atributos após codificação de variáveis categóricas e mistas), fortemente desequilibrado ($11{,}70\%$ de subscrições positivas \texttt{yes}) e caracterizado por elevada sobreposição ruidosa, onde se analisa também o impacto metodológico da exclusão da variável \textit{post-hoc} \texttt{duration}.
+    \item \textbf{Cardiotocography (CTG):} Um problema de classificação clínica multiclasse exclusivo ($n = 2\,126$ exames fetais, $d = 21$ atributos contínuos, $K = 3$ estados: \textit{Normal}, \textit{Suspect} e \textit{Pathologic}), com assimetria acentuada ($77{,}85\%$ \textit{Normal} contra $8{,}28\%$ \textit{Pathologic}) e elevado custo associado a falsos negativos patológicos.
+\end{enumerate}
+
+O objetivo central consiste em avaliar sistematicamente $18$ configurações ($2$ conjuntos de dados $\times$ $3$ arquiteturas $\times$ $3$ otimizadores) sob um protocolo experimental rigoroso que elimina qualquer fuga de informação do conjunto de teste:
+\begin{itemize}
+    \item \textbf{Arquiteturas:} Compara-se uma rede de referência pouco profunda (Arquitetura~A, $1 \times 10$), uma rede larga (Arquitetura~B, $1 \times 100$) e uma rede profunda (Arquitetura~C, $10 \times 10$), todas com ativação tangente hiperbólica ($\tanh$) e inicialização de Glorot.
+    \item \textbf{Algoritmos de Treino:} Confrontam-se dois métodos estocásticos de primeira ordem (\textit{Mini-batch Gradient Descent} e Adam) com um método Quasi-Newton determinístico de segunda ordem (BFGS com pesquisa linear de Wolfe forte (\textit{Strong Wolfe})), comparados em igualdade de custo computacional através de \textit{epoch-equivalents} ao longo de $30$ inicializações aleatórias emparelhadas.
+    \item \textbf{Gestão do Desequilíbrio e Métricas:} Demonstra-se por que razão a exatidão global (\textit{accuracy}) mascara o desempenho nas classes minoritárias, analisando métricas robustas (ROC-AUC, \textit{Average Precision}, \textit{balanced accuracy} e \textit{macro}-F1) e contrastando a reponderação inversa da frequência na função de custo com a otimização do limiar de decisão na validação.
+\end{itemize}
+
+O restante artigo encontra-se organizado da seguinte forma: a Secção~\ref{sec:methodology} descreve os conjuntos de dados, o pré-processamento estratificado, as arquiteturas, a verificação numérica do gradiente, o ajuste de hiperparâmetros e o desenho experimental; a Secção~\ref{sec:results} apresenta os resultados quantitativos e visuais face aos modelos de referência; a Secção~\ref{sec:discussion} discute os compromissos arquiteturais, computacionais e operacionais; e a Secção~\ref{sec:conclusion} sintetiza as principais conclusões.
 
 \section{Metodologia}
+\label{sec:methodology}
 
 \subsection{Aquisição de Dados e Inspeção Inicial}
 \label{subsec:data_acquisition}
