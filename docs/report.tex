@@ -446,6 +446,220 @@ Os resultados sintetizados na Tabela~\ref{tab:imbalance_study} e ilustrados nas 
 \end{figure*}
 
 \section{Resultados}
+\label{sec:results}
+
+Nesta secção apresentam-se e discutem-se os resultados quantitativos obtidos no conjunto de teste ao longo das $30$ repetições emparelhadas para as $18$ combinações ($2$ conjuntos de dados $\times$ $3$ arquiteturas $\times$ $3$ otimizadores), enquadrados face aos modelos de referência (\textit{Majority-Class} e Regressão Logística).
+
+\subsection{Modelos de Referência}
+\label{subsec:baselines}
+
+Para estabelecer patamares inferiores e lineares de comparação sobre exatamente as mesmas partições de treino e teste, avaliaram-se dois classificadores de referência (Tabela~\ref{tab:baselines}):
+\begin{enumerate}
+    \item \textbf{Classificador da Classe Maioritária (\textit{Majority-Class}):} Prevê sistematicamente a classe mais frequente no treino (\texttt{no} no \textit{Bank} e \textit{Normal} no \textit{CTG}). Embora atinja $88{,}50\%$ e $77{,}57\%$ de exatidão aparente devido ao desequilíbrio de classes, exibe \textit{balanced accuracy} trivial ($0{,}5000$ e $0{,}3333$) e \textit{macro}-F1 reduzida ($0{,}4695$ e $0{,}2912$).
+    \item \textbf{Regressão Logística (Binária / Multinomial):} Constitui o limite de decisão linear. No \textit{Bank Marketing} ($d = 48$), atinge $89{,}38\%$ de exatidão, $0{,}6113$ de \textit{macro}-F1, ROC-AUC de $0{,}7048$ e \textit{Average Precision} de $0{,}3290$. No \textit{Cardiotocography} ($K = 3$), obtém $89{,}72\%$ de exatidão, $0{,}7916$ de \textit{macro}-F1 e ROC-AUC de $0{,}9738$.
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\caption{Desempenho dos modelos de referência no conjunto de teste.}
+\label{tab:baselines}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llrrrr}
+\toprule
+\textbf{Dataset} & \textbf{Modelo} & \textbf{Acc} & \textbf{Bal.\ Acc} & \textbf{Macro-F1} & \textbf{ROC-AUC} \\
+\midrule
+\multirow{2}{*}{\textbf{Bank}} & Majority Class & $0{,}8850$ & $0{,}5000$ & $0{,}4695$ & $0{,}5000$ \\
+ & Logistic Regression & $0{,}8938$ & $0{,}5831$ & $0{,}6113$ & $0{,}7048$ \\
+\midrule
+\multirow{2}{*}{\textbf{CTG}} & Majority Class & $0{,}7757$ & $0{,}3333$ & $0{,}2912$ & $0{,}5000$ \\
+ & Logistic Regression & $0{,}8972$ & $0{,}7916$ & $0{,}7916$ & $0{,}9738$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Desempenho das Redes Neuronais: Bank Marketing}
+\label{subsec:results_bank}
+
+As Tabelas~\ref{tab:bank_summary1} e~\ref{tab:bank_summary2} sintetizam o desempenho das $9$ configurações no conjunto de teste do \textit{Bank Marketing} (sem a variável \texttt{duration}).
+
+\begin{table*}[htbp]
+\centering
+\caption{\textit{Bank Marketing} — Resumo $3\times 3$ de Accuracy, Macro-F1 ($\tau = 0{,}5$) e tempo médio de treino ($30$ runs emparelhadas).}
+\label{tab:bank_summary1}
+\begin{tabular}{llrrrrrr}
+\toprule
+\textbf{Arq} & \textbf{Otimizador} & \textbf{Accuracy (M $\pm$ Std)} & \textbf{Macro-F1 (M $\pm$ Std)} & \textbf{Mediana F1} & \textbf{Melhor F1} & \textbf{Pior F1} & \textbf{Tempo (s)} \\
+\midrule
+\multirow{3}{*}{\textbf{A}} & Mini-batch GD & $0{,}8905 \pm 0{,}0046$ & $0{,}5752 \pm 0{,}0202$ & $0{,}5778$ & $0{,}6058$ & $0{,}5139$ & $3{,}07$ \\
+ & BFGS & $0{,}8911 \pm 0{,}0040$ & $0{,}5938 \pm 0{,}0187$ & $0{,}5930$ & $0{,}6438$ & $0{,}5555$ & $\mathbf{1{,}53}$ \\
+ & Adam & $0{,}8909 \pm 0{,}0036$ & $0{,}5868 \pm 0{,}0147$ & $0{,}5860$ & $0{,}6132$ & $0{,}5569$ & $3{,}76$ \\
+\midrule
+\multirow{3}{*}{\textbf{B}} & Mini-batch GD & $0{,}8914 \pm 0{,}0025$ & $0{,}5754 \pm 0{,}0188$ & $0{,}5708$ & $0{,}6113$ & $0{,}5293$ & $4{,}99$ \\
+ & BFGS & $\mathbf{0{,}8939 \pm 0{,}0016}$ & $\mathbf{0{,}6130 \pm 0{,}0130}$ & $\mathbf{0{,}6174}$ & $0{,}6290$ & $\mathbf{0{,}5868}$ & $84{,}60$ \\
+ & Adam & $0{,}8928 \pm 0{,}0025$ & $0{,}5885 \pm 0{,}0159$ & $0{,}5877$ & $0{,}6150$ & $0{,}5478$ & $6{,}21$ \\
+\midrule
+\multirow{3}{*}{\textbf{C}} & Mini-batch GD & $0{,}8912 \pm 0{,}0031$ & $0{,}5803 \pm 0{,}0267$ & $0{,}5778$ & $\mathbf{0{,}6499}$ & $0{,}5304$ & $5{,}72$ \\
+ & BFGS & $0{,}8896 \pm 0{,}0041$ & $0{,}6077 \pm 0{,}0299$ & $0{,}6103$ & $0{,}6398$ & $0{,}4695$ & $5{,}29$ \\
+ & Adam & $0{,}8901 \pm 0{,}0035$ & $0{,}5732 \pm 0{,}0256$ & $0{,}5771$ & $0{,}6150$ & $0{,}4938$ & $6{,}13$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[htbp]
+\centering
+\caption{\textit{Bank Marketing} — Restantes métricas de teste (Média $\pm$ Std em $30$ runs): Balanced Accuracy, Cross-Entropy, ROC-AUC, Average Precision e F1 da classe positiva com limiar ajustado na validação ($\tau^*$).}
+\label{tab:bank_summary2}
+\begin{tabular}{llrrrrr}
+\toprule
+\textbf{Arq} & \textbf{Otimizador} & \textbf{Bal.\ Accuracy} & \textbf{Test Cross-Entropy} & \textbf{ROC-AUC} & \textbf{Average Precision} & \textbf{$\text{F1}_{\text{yes}}(\tau^*)$} \\
+\midrule
+\multirow{3}{*}{\textbf{A}} & Mini-batch GD & $0{,}5583 \pm 0{,}0129$ & $0{,}3159 \pm 0{,}0057$ & $0{,}7273 \pm 0{,}0087$ & $0{,}3536 \pm 0{,}0190$ & $0{,}3690 \pm 0{,}0333$ \\
+ & BFGS & $0{,}5711 \pm 0{,}0134$ & $0{,}3166 \pm 0{,}0038$ & $0{,}7236 \pm 0{,}0075$ & $0{,}3464 \pm 0{,}0141$ & $0{,}3705 \pm 0{,}0283$ \\
+ & Adam & $0{,}5660 \pm 0{,}0099$ & $0{,}3169 \pm 0{,}0048$ & $0{,}7218 \pm 0{,}0099$ & $0{,}3480 \pm 0{,}0107$ & $0{,}3833 \pm 0{,}0204$ \\
+\midrule
+\multirow{3}{*}{\textbf{B}} & Mini-batch GD & $0{,}5583 \pm 0{,}0122$ & $\mathbf{0{,}3133 \pm 0{,}0020}$ & $\mathbf{0{,}7338 \pm 0{,}0090}$ & $\mathbf{0{,}3613 \pm 0{,}0105}$ & $0{,}3829 \pm 0{,}0247$ \\
+ & BFGS & $\mathbf{0{,}5846 \pm 0{,}0096}$ & $0{,}3171 \pm 0{,}0019$ & $0{,}7192 \pm 0{,}0064$ & $0{,}3514 \pm 0{,}0078$ & $0{,}3725 \pm 0{,}0270$ \\
+ & Adam & $0{,}5669 \pm 0{,}0107$ & $0{,}3149 \pm 0{,}0025$ & $0{,}7262 \pm 0{,}0093$ & $0{,}3576 \pm 0{,}0082$ & $\mathbf{0{,}3891 \pm 0{,}0234}$ \\
+\midrule
+\multirow{3}{*}{\textbf{C}} & Mini-batch GD & $0{,}5623 \pm 0{,}0186$ & $0{,}3160 \pm 0{,}0047$ & $0{,}7187 \pm 0{,}0156$ & $0{,}3467 \pm 0{,}0191$ & $0{,}3620 \pm 0{,}0312$ \\
+ & BFGS & $0{,}5831 \pm 0{,}0196$ & $0{,}3224 \pm 0{,}0087$ & $0{,}7056 \pm 0{,}0290$ & $0{,}3305 \pm 0{,}0391$ & $0{,}3421 \pm 0{,}0486$ \\
+ & Adam & $0{,}5574 \pm 0{,}0163$ & $0{,}3182 \pm 0{,}0045$ & $0{,}7112 \pm 0{,}0121$ & $0{,}3408 \pm 0{,}0185$ & $0{,}3571 \pm 0{,}0249$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+A análise conjunta das tabelas e das Figuras~\ref{fig:prog_bank_ep}, \ref{fig:cm_bank}, \ref{fig:box_bank} e~\ref{fig:roc_pr_bank} permite extrair três conclusões principais:
+\begin{itemize}
+    \item \textbf{Superação da Fronteira Linear:} Todas as redes neuronais superam a Regressão Logística em capacidade de ordenação probabilística: a combinação \textbf{Arquitetura~B + Mini-batch GD} atinge a menor \textit{cross-entropy} no teste ($0{,}3133 \pm 0{,}0020$), o maior ROC-AUC ($0{,}7338 \pm 0{,}0090$, $+0{,}0290$ acima da Regressão Logística) e a maior \textit{Average Precision} ($0{,}3613 \pm 0{,}0105$, $+0{,}0323$ acima da referência linear).
+    \item \textbf{Compromisso Curvatura vs.\ Tempo no BFGS:} Com limiar fixo $\tau = 0{,}5$, o BFGS obtém a maior \textit{macro}-F1 média nas três arquiteturas ($0{,}6130 \pm 0{,}0130$ na Arq~B), demonstrando que a informação de segunda ordem ajuda a empurrar amostras positivas acima de $0{,}5$. Contudo, na Arquitetura~B ($P = 5\,001$ parâmetros), a atualização densa $P \times P$ da inversa da Hessiana eleva o tempo médio de treino para $84{,}60$~s, cerca de $17\times$ mais lento do que o \textit{Mini-batch GD} ($4{,}99$~s) e $13{,}6\times$ mais lento do que o Adam ($6{,}21$~s), como ilustrado nas curvas de progresso em função do tempo (Figura~\ref{fig:prog_bank_time}).
+    \item \textbf{Variabilidade em Redes Profundas (Arq~C):} A Arquitetura~C ($10$ camadas escondidas) apresenta maior dispersão entre seeds (desvio-padrão de $0{,}0256$--$0{,}0299$ na \textit{macro}-F1, visível na amplitude interquartil da Figura~\ref{fig:box_bank}), refletindo a maior sensibilidade da otimização profunda em dados tabulares ruidosos.
+\end{itemize}
+
+\subsection{Desempenho das Redes Neuronais: Cardiotocography}
+\label{subsec:results_ctg}
+
+No problema multiclasse \textit{Cardiotocography} ($K = 3$), as redes neuronais demonstram ganhos expressivos face à Regressão Logística multinomial ($0{,}7916$ de \textit{macro}-F1), conforme detalhado nas Tabelas~\ref{tab:ctg_summary1} e~\ref{tab:ctg_summary2}.
+
+\begin{table*}[htbp]
+\centering
+\caption{\textit{Cardiotocography} — Resumo $3\times 3$ de Accuracy, Macro-F1 e tempo médio de treino ($30$ runs emparelhadas).}
+\label{tab:ctg_summary1}
+\begin{tabular}{llrrrrrr}
+\toprule
+\textbf{Arq} & \textbf{Otimizador} & \textbf{Accuracy (M $\pm$ Std)} & \textbf{Macro-F1 (M $\pm$ Std)} & \textbf{Mediana F1} & \textbf{Melhor F1} & \textbf{Pior F1} & \textbf{Tempo (s)} \\
+\midrule
+\multirow{3}{*}{\textbf{A}} & Mini-batch GD & $0{,}9174 \pm 0{,}0124$ & $0{,}8345 \pm 0{,}0266$ & $0{,}8318$ & $\mathbf{0{,}8992}$ & $0{,}7894$ & $0{,}89$ \\
+ & BFGS & $0{,}9057 \pm 0{,}0124$ & $0{,}8124 \pm 0{,}0223$ & $0{,}8147$ & $0{,}8501$ & $0{,}7750$ & $\mathbf{0{,}29}$ \\
+ & Adam & $0{,}9162 \pm 0{,}0096$ & $0{,}8310 \pm 0{,}0208$ & $0{,}8323$ & $0{,}8811$ & $0{,}7855$ & $0{,}99$ \\
+\midrule
+\multirow{3}{*}{\textbf{B}} & Mini-batch GD & $\mathbf{0{,}9202 \pm 0{,}0063}$ & $\mathbf{0{,}8448 \pm 0{,}0158}$ & $\mathbf{0{,}8436}$ & $0{,}8743$ & $\mathbf{0{,}8093}$ & $1{,}59$ \\
+ & BFGS & $0{,}9076 \pm 0{,}0083$ & $0{,}8111 \pm 0{,}0174$ & $0{,}8076$ & $0{,}8519$ & $0{,}7741$ & $13{,}09$ \\
+ & Adam & $0{,}9030 \pm 0{,}0060$ & $0{,}8073 \pm 0{,}0127$ & $0{,}8049$ & $0{,}8360$ & $0{,}7856$ & $1{,}85$ \\
+\midrule
+\multirow{3}{*}{\textbf{C}} & Mini-batch GD & $0{,}9178 \pm 0{,}0114$ & $0{,}8374 \pm 0{,}0241$ & $0{,}8366$ & $0{,}8919$ & $0{,}7860$ & $2{,}85$ \\
+ & BFGS & $0{,}8947 \pm 0{,}0269$ & $0{,}7806 \pm 0{,}0978$ & $0{,}7909$ & $0{,}8703$ & $0{,}2912$ & $2{,}84$ \\
+ & Adam & $0{,}9151 \pm 0{,}0128$ & $0{,}8327 \pm 0{,}0290$ & $0{,}8310$ & $0{,}8903$ & $0{,}7648$ & $3{,}13$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[htbp]
+\centering
+\caption{\textit{Cardiotocography} — Restantes métricas de teste (Média $\pm$ Std em $30$ runs): Balanced Accuracy, Micro-F1, Test Cross-Entropy, ROC-AUC e F1 da classe crítica \textit{Pathologic}.}
+\label{tab:ctg_summary2}
+\begin{tabular}{llrrrrr}
+\toprule
+\textbf{Arq} & \textbf{Otimizador} & \textbf{Bal.\ Accuracy} & \textbf{Micro-F1} & \textbf{Test Cross-Entropy} & \textbf{ROC-AUC (OvR)} & \textbf{$\text{F1}_{\text{Pathologic}}$} \\
+\midrule
+\multirow{3}{*}{\textbf{A}} & Mini-batch GD & $0{,}8266 \pm 0{,}0296$ & $0{,}9174 \pm 0{,}0124$ & $0{,}1878 \pm 0{,}0178$ & $0{,}9809 \pm 0{,}0032$ & $0{,}8265 \pm 0{,}0352$ \\
+ & BFGS & $0{,}8064 \pm 0{,}0221$ & $0{,}9057 \pm 0{,}0124$ & $0{,}2028 \pm 0{,}0177$ & $0{,}9769 \pm 0{,}0043$ & $0{,}8040 \pm 0{,}0309$ \\
+ & Adam & $0{,}8232 \pm 0{,}0220$ & $0{,}9162 \pm 0{,}0096$ & $0{,}1806 \pm 0{,}0122$ & $0{,}9816 \pm 0{,}0026$ & $0{,}8233 \pm 0{,}0345$ \\
+\midrule
+\multirow{3}{*}{\textbf{B}} & Mini-batch GD & $0{,}8344 \pm 0{,}0156$ & $\mathbf{0{,}9202 \pm 0{,}0063}$ & $\mathbf{0{,}1670 \pm 0{,}0064}$ & $\mathbf{0{,}9841 \pm 0{,}0014}$ & $\mathbf{0{,}8614 \pm 0{,}0248}$ \\
+ & BFGS & $0{,}8047 \pm 0{,}0181$ & $0{,}9076 \pm 0{,}0083$ & $0{,}1933 \pm 0{,}0106$ & $0{,}9791 \pm 0{,}0027$ & $0{,}8075 \pm 0{,}0232$ \\
+ & Adam & $0{,}8033 \pm 0{,}0135$ & $0{,}9030 \pm 0{,}0060$ & $0{,}1957 \pm 0{,}0082$ & $0{,}9781 \pm 0{,}0018$ & $0{,}7933 \pm 0{,}0176$ \\
+\midrule
+\multirow{3}{*}{\textbf{C}} & Mini-batch GD & $\mathbf{0{,}8385 \pm 0{,}0279}$ & $0{,}9178 \pm 0{,}0114$ & $0{,}2043 \pm 0{,}0206$ & $0{,}9790 \pm 0{,}0041$ & $0{,}8230 \pm 0{,}0427$ \\
+ & BFGS & $0{,}7768 \pm 0{,}0904$ & $0{,}8947 \pm 0{,}0269$ & $0{,}2523 \pm 0{,}0625$ & $0{,}9639 \pm 0{,}0226$ & $0{,}7542 \pm 0{,}1497$ \\
+ & Adam & $0{,}8247 \pm 0{,}0376$ & $0{,}9151 \pm 0{,}0128$ & $0{,}2095 \pm 0{,}0249$ & $0{,}9786 \pm 0{,}0040$ & $0{,}8234 \pm 0{,}0451$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Observam-se três padrões consistentes nas Tabelas~\ref{tab:ctg_summary1} e~\ref{tab:ctg_summary2} e nas Figuras~\ref{fig:prog_ctg_ep}, \ref{fig:cm_ctg}, \ref{fig:box_ctg} e~\ref{fig:ctg_bars}:
+\begin{itemize}
+    \item \textbf{Superioridade do Mini-batch GD e da Arquitetura B (\textit{Wide}):} A combinação \textbf{Arquitetura~B + Mini-batch GD} lidera em quase todas as métricas: $92{,}02\% \pm 0{,}63\%$ de exatidão ($+2{,}30$ pontos percentuais acima da Regressão Logística), $0{,}8448 \pm 0{,}0158$ de \textit{macro}-F1 ($+0{,}0532$ acima da referência linear), menor \textit{cross-entropy} no teste ($0{,}1670$), ROC-AUC de $0{,}9841$ e F1 de $0{,}8614$ na classe clínica crítica \textit{Pathologic}.
+    \item \textbf{Sobreajuste do BFGS (\textit{Full-Batch}):} Como visível nas curvas de progresso (Figura~\ref{fig:prog_ctg_ep}), o BFGS reduz rapidamente a perda de treino para valores próximos de zero, mas começa a sobreajustar cedo na validação, resultando numa \textit{cross-entropy} de teste superior ($0{,}1933$--$0{,}2523$) e numa execução atípica na Arquitetura~C onde o modelo colapsou para a classe maioritária (\textit{pior} F1 $= 0{,}2912$, visível como \textit{outlier} inferior na Figura~\ref{fig:box_ctg}). O ruído estocástico dos \textit{mini-batches} ($B = 32$) no GD e no Adam atua como regularizador implícito eficaz neste conjunto de menor dimensão ($n_{\text{treino}} = 1\,488$).
+    \item \textbf{Separação por Classe Clínico-Fetal:} As matrizes de confusão normalizadas (Figura~\ref{fig:cm_ctg}) e o gráfico de barras por classe (Figura~\ref{fig:ctg_bars}) mostram que a classe \textit{Normal} ultrapassa $96\%$ de sensibilidade, a classe \textit{Pathologic} atinge F1 superior a $0{,}86$, e a principal fonte de erro reside na sobreposição natural entre as classes adjacentes \textit{Suspect} e \textit{Normal}.
+\end{itemize}
+
+% ==============================================================================
+% FIGURAS DO STEP 9 (18 FIGURAS GERADAS)
+% ==============================================================================
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{../outputs/progress_ep_bank_archA.png}\\[2mm]
+\includegraphics[width=0.92\textwidth]{../outputs/progress_ep_bank_archB.png}\\[2mm]
+\includegraphics[width=0.92\textwidth]{../outputs/progress_ep_bank_archC.png}
+\caption{\textit{Bank Marketing} — Evolução da \textit{cross-entropy} de treino (esquerda) e validação (direita) em função dos \textit{epoch-equivalents} (mediana e intervalo interquartil $Q_{25}$--$Q_{75}$ em $30$ runs, escala logarítmica) para as Arquiteturas A (topo), B (centro) e C (base).}
+\label{fig:prog_bank_ep}
+\end{figure*}
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=0.32\textwidth]{../outputs/progress_time_bank_archA.png}
+\includegraphics[width=0.32\textwidth]{../outputs/progress_time_bank_archB.png}
+\includegraphics[width=0.32\textwidth]{../outputs/progress_time_bank_archC.png}
+\caption{\textit{Bank Marketing} — Mediana da \textit{cross-entropy} de validação em função do tempo decorrido (s) para as Arquiteturas A, B e C.}
+\label{fig:prog_bank_time}
+\end{figure*}
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{../outputs/progress_ep_ctg_archA.png}\\[2mm]
+\includegraphics[width=0.92\textwidth]{../outputs/progress_ep_ctg_archB.png}\\[2mm]
+\includegraphics[width=0.92\textwidth]{../outputs/progress_ep_ctg_archC.png}
+\caption{\textit{Cardiotocography} — Evolução da \textit{cross-entropy} de treino (esquerda) e validação (direita) em função dos \textit{epoch-equivalents} (mediana e IQR em $30$ runs, escala logarítmica) para as Arquiteturas A (topo), B (centro) e C (base).}
+\label{fig:prog_ctg_ep}
+\end{figure*}
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=0.32\textwidth]{../outputs/progress_time_ctg_archA.png}
+\includegraphics[width=0.32\textwidth]{../outputs/progress_time_ctg_archB.png}
+\includegraphics[width=0.32\textwidth]{../outputs/progress_time_ctg_archC.png}
+\caption{\textit{Cardiotocography} — Mediana da \textit{cross-entropy} de validação em função do tempo decorrido (s) para as Arquiteturas A, B e C.}
+\label{fig:prog_ctg_time}
+\end{figure*}
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=0.49\textwidth]{../outputs/cm_grid_bank.png}\hfill
+\includegraphics[width=0.49\textwidth]{../outputs/cm_grid_ctg.png}
+\caption{Matrizes de confusão normalizadas por linha (média percentual sobre as $30$ runs) para as $9$ combinações no \textit{Bank Marketing} (esquerda) e no \textit{Cardiotocography} (direita).}
+\label{fig:cm_bank}
+\label{fig:cm_ctg}
+\end{figure*}
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=0.49\textwidth]{../outputs/boxplot_macro_f1_bank.png}\hfill
+\includegraphics[width=0.49\textwidth]{../outputs/boxplot_macro_f1_ctg.png}
+\caption{Distribuição da \textit{macro}-F1 no teste ao longo das $30$ runs para as $9$ combinações no \textit{Bank Marketing} (esquerda) e no \textit{Cardiotocography} (direita), implementados de raiz.}
+\label{fig:box_bank}
+\label{fig:box_ctg}
+\end{figure*}
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=0.49\textwidth]{../outputs/roc_pr_bank.png}\hfill
+\includegraphics[width=0.49\textwidth]{../outputs/ctg_per_class_metrics.png}
+\caption{\textbf{Esquerda:} Curvas ROC e Precision-Recall no teste do \textit{Bank Marketing} para a execução mediana de cada arquitetura com o seu melhor algoritmo. \textbf{Direita:} Precision, Recall e F1 por classe no teste do \textit{Cardiotocography} (média $\pm$ std em $30$ runs).}
+\label{fig:roc_pr_bank}
+\label{fig:ctg_bars}
+\end{figure*}
+
 
 \section{Discussão}
 
