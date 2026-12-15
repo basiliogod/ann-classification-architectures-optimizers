@@ -230,6 +230,7 @@ def eda_bank(df: pd.DataFrame, fig_dir: str) -> dict:
 
     plt.tight_layout()
     plt.savefig(os.path.join(fig_dir, "eda_bank_target_unk_rates.png"), dpi=300)
+    plt.show()
     plt.close(fig)
 
 # 2. Histogramas das 7 Numéricas (linha 1) + Distribuição por Classe (linha 2)
@@ -262,6 +263,7 @@ def eda_bank(df: pd.DataFrame, fig_dir: str) -> dict:
 
     plt.tight_layout()
     plt.savefig(os.path.join(fig_dir, "eda_bank_num_hist_box.png"), dpi=300)
+    plt.show()
     plt.close(fig)
 
     # 3. Gráficos de Barras de todas as 9 Variáveis Categóricas
@@ -278,6 +280,7 @@ def eda_bank(df: pd.DataFrame, fig_dir: str) -> dict:
         axes[j].grid(axis="y", linestyle="--", alpha=0.4)
     plt.tight_layout()
     plt.savefig(os.path.join(fig_dir, "eda_bank_cat_bars.png"), dpi=300)
+    plt.show()
     plt.close(fig)
 
     # 4. Matriz de Correlação das Variáveis Numéricas
@@ -288,6 +291,7 @@ def eda_bank(df: pd.DataFrame, fig_dir: str) -> dict:
     ax.set_title("Matriz de Correlação (Variáveis Numéricas) - Bank", fontweight="bold")
     plt.tight_layout()
     plt.savefig(os.path.join(fig_dir, "eda_bank_corr.png"), dpi=300)
+    plt.show()
     plt.close(fig)
 
     return {"corr_mat": corr_mat, "outliers": outlier_summary}
@@ -348,6 +352,7 @@ def eda_ctg(X_df: pd.DataFrame, y_ser: pd.Series, fig_dir: str) -> dict:
 
     plt.tight_layout()
     plt.savefig(os.path.join(fig_dir, "eda_ctg_target_and_hist.png"), dpi=300)
+    plt.show()
     plt.close(fig)
 
 # 2. Distribuição das 21 Variáveis por Classe (Boxplots 3 x 7)
@@ -366,6 +371,7 @@ def eda_ctg(X_df: pd.DataFrame, y_ser: pd.Series, fig_dir: str) -> dict:
 
     plt.tight_layout()
     plt.savefig(os.path.join(fig_dir, "eda_ctg_boxplots_by_class.png"), dpi=300)
+    plt.show()
     plt.close(fig)
 
 # 3. Matriz de Correlação 21x21
@@ -376,6 +382,7 @@ def eda_ctg(X_df: pd.DataFrame, y_ser: pd.Series, fig_dir: str) -> dict:
     ax.set_title("Matriz de Correlação (21 Features) - Cardiotocography", fontweight="bold", fontsize=12)
     plt.tight_layout()
     plt.savefig(os.path.join(fig_dir, "eda_ctg_corr.png"), dpi=300)
+    plt.show()
     plt.close(fig)
 
     # Identifica pares fortemente correlacionados (|r| >= 0.65)
@@ -393,6 +400,7 @@ def eda_ctg(X_df: pd.DataFrame, y_ser: pd.Series, fig_dir: str) -> dict:
                      palette=palette, diag_kind="kde", plot_kws={"alpha": 0.55, "s": 16})
     g.figure.suptitle("Pairplot de Variáveis Relevantes por Estado Fetal - CTG", y=1.02, fontweight="bold")
     g.savefig(os.path.join(fig_dir, "eda_ctg_pairplot.png"), dpi=300, bbox_inches="tight")
+    plt.show()
     plt.close(g.figure)
 
     return {"corr_mat": corr_mat, "strong_pairs": strong_pairs, "outliers": outlier_summary}
@@ -1527,7 +1535,7 @@ def train_adam(theta0: np.ndarray,layers: list[int],X_tr: np.ndarray,Y_tr: np.nd
     }
 
 
-def tune_learning_rates(dataset_dict: dict,dataset_name: str,lr_grid: np.ndarray,n_reps: int = 5,tune_epochs: int = 80,batch_size: int = 32,fig_dir: str = "../outputs") -> dict:
+def tune_learning_rates(dataset_dict: dict,dataset_name: str,lr_grid: np.ndarray,n_reps: int = 5,tune_epochs: int = 80,batch_size: int = 32,fig_dir: str = "../outputs/tuning") -> dict:
     """
     Ajusta o learning rate de Mini-batch GD e Adam na validação para cada arquitetura (A, B, C),
     usando seeds disjuntas de 1..30 (seeds 101..100+n_reps) e selecionando pela mediana da cross-entropy de validação.
@@ -1632,7 +1640,8 @@ def tune_learning_rates(dataset_dict: dict,dataset_name: str,lr_grid: np.ndarray
     plt.tight_layout()
     fname = f"tuning_{dataset_name.lower()}.png"
     plt.savefig(os.path.join(fig_dir, fname), dpi=300)
-    plt.close(fig)
+    plt.show()
+    (fig)
 
     return {
         "dataset_name": dataset_name,
@@ -2611,6 +2620,7 @@ def plot_training_progress(exp_res: dict, fig_dir: str) -> None:
             ax.legend(fontsize=8.5)
         plt.tight_layout()
         plt.savefig(os.path.join(fig_dir, f"progress_ep_{ds_lower}_arch{aid}.png"), dpi=300)
+        plt.show()
         plt.close(fig)
 
         # 2. Progresso da Validação vs Tempo Decorrido (s)
@@ -2627,6 +2637,7 @@ def plot_training_progress(exp_res: dict, fig_dir: str) -> None:
         ax.legend(fontsize=8.5)
         plt.tight_layout()
         plt.savefig(os.path.join(fig_dir, f"progress_time_{ds_lower}_arch{aid}.png"), dpi=300)
+        plt.show()
         plt.close(fig)
 
 
@@ -2678,6 +2689,7 @@ def plot_confusion_matrices_grid(exp_res: dict, class_labels: list[str], fig_dir
     plt.suptitle(f"Matrizes de Confusão Normalizadas por Linha (Média 30 Runs) — {exp_res['dataset_name']}", fontweight="bold", y=1.01)
     plt.tight_layout()
     plt.savefig(os.path.join(fig_dir, f"cm_grid_{ds_lower}.png"), dpi=300, bbox_inches="tight")
+    plt.show()
     plt.close(fig)
 
 
@@ -2737,6 +2749,7 @@ def plot_custom_boxplots(exp_res: dict, fig_dir: str) -> None:
     ax.grid(axis="y", linestyle="--", alpha=0.45)
     plt.tight_layout()
     plt.savefig(os.path.join(fig_dir, f"boxplot_macro_f1_{ds_lower}.png"), dpi=300)
+    plt.show()
     plt.close(fig)
 
 
@@ -2817,6 +2830,7 @@ def plot_roc_pr_curves_binary(exp_res_bank: dict, bank_dict: dict, fig_dir: str)
 
     plt.tight_layout()
     plt.savefig(os.path.join(fig_dir, "roc_pr_bank.png"), dpi=300)
+    plt.show()
     plt.close(fig)
 
 
@@ -2872,6 +2886,7 @@ def plot_ctg_per_class_bars(exp_res_ctg: dict, fig_dir: str) -> None:
 
     plt.tight_layout()
     plt.savefig(os.path.join(fig_dir, "ctg_per_class_metrics.png"), dpi=300)
+    plt.show()
     plt.close(fig)
 
 
@@ -2951,4 +2966,203 @@ def plot_imbalance_comparison(exp_res_unweighted: dict,imb_res: dict,dataset_nam
 
     plt.tight_layout()
     plt.savefig(os.path.join(fig_dir, f"imbalance_{dataset_name.lower()}.png"), dpi=300)
+    plt.show()
     plt.close(fig)
+
+
+# Funções auxiliares para exportação de resultados finais
+def save_processed_datasets(
+    bank_data: dict,
+    bank_with_dur: dict,
+    ctg_data: dict,
+    processed_dir: str = "../data/processed"
+) -> None:
+    """
+    Guarda os conjuntos de dados pré-processados e particionados (70/15/15)
+    em formato CSV legível na diretoria data/processed.
+
+    Parâmetros:
+        - bank_data : dict (dados pré-processados do Bank Marketing sem duration)
+        - bank_with_dur : dict (dados pré-processados do Bank Marketing com duration)
+        - ctg_data : dict (dados pré-processados do Cardiotocography)
+        - processed_dir : str (caminho da diretoria de destino)
+    Retorna:
+        - None
+    """
+    os.makedirs(processed_dir, exist_ok=True)
+
+    def _export_split_csv(data_dict: dict, filename: str) -> None:
+        frames = []
+        for split_name, x_key, y_key in [
+            ("train", "X_tr", "y_tr_int"),
+            ("val", "X_va", "y_va_int"),
+            ("test", "X_te", "y_te_int"),
+        ]:
+            df_part = pd.DataFrame(data_dict[x_key], columns=data_dict["feature_names"])
+            df_part["target"] = data_dict[y_key]
+            df_part["split"] = split_name
+            frames.append(df_part)
+        df_full = pd.concat(frames, ignore_index=True)
+        df_full.to_csv(os.path.join(processed_dir, filename), index=False, float_format="%.6f")
+
+    _export_split_csv(bank_data, "bank_processed.csv")
+    _export_split_csv(bank_with_dur, "bank_with_dur_processed.csv")
+    _export_split_csv(ctg_data, "ctg_processed.csv")
+    print(f"Datasets pré-processados guardados em CSV em: {processed_dir}")
+
+def _build_runs_dataframe(exp_res: dict) -> pd.DataFrame:
+    """
+    Constrói um DataFrame tabular com todas as métricas por run (3 arqs x 3 algs x 30 runs).
+
+    Parâmetros:
+        - exp_res : dict (dicionário devolvido por run_final_experiments)
+    Retorna:
+        - pd.DataFrame (tabela completa de resultados por run)
+    """
+    rows = []
+    arch_ids = exp_res["arch_ids"]
+    alg_names = exp_res["alg_names"]
+    n_runs = exp_res["n_runs"]
+    task = exp_res["task"]
+
+    for a_idx, aid in enumerate(arch_ids):
+        for alg_idx, alg in enumerate(alg_names):
+            for k in range(n_runs):
+                m_d = exp_res["test_metrics_default"][(a_idx, alg_idx, k)]
+                m_t = exp_res["test_metrics_tuned_th"][(a_idx, alg_idx, k)]
+                row = {
+                    "dataset": exp_res["dataset_name"],
+                    "architecture": aid,
+                    "algorithm": alg,
+                    "run": k + 1,
+                    "seed": k + 1,
+                    "accuracy": m_d["accuracy"],
+                    "balanced_accuracy": m_d["balanced_accuracy"],
+                    "macro_precision": m_d["precision_macro"],
+                    "macro_recall": m_d["recall_macro"],
+                    "macro_f1": m_d["f1_macro"],
+                    "micro_f1": m_d["f1_micro"],
+                    "test_cross_entropy": m_d["cross_entropy"],
+                    "roc_auc": m_d["roc_auc"],
+                    "grad_evals": int(exp_res["grad_evals"][a_idx, alg_idx, k]),
+                    "elapsed_time_sec": float(exp_res["train_time"][a_idx, alg_idx, k]),
+                    "diverged": bool(exp_res["diverged_flags"][a_idx, alg_idx, k]),
+                }
+                if task == "binary":
+                    row["average_precision"] = m_d["average_precision"]
+                    row["tuned_threshold"] = float(exp_res["selected_thresholds"][a_idx, alg_idx, k])
+                    row["tuned_macro_f1"] = m_t["f1_macro"]
+                    row["tuned_f1_pos"] = m_t["f1_pos"]
+                else:
+                    row["f1_normal"] = float(m_d["f1_per_class"][0])
+                    row["f1_suspect"] = float(m_d["f1_per_class"][1])
+                    row["f1_pathologic"] = float(m_d["f1_per_class"][2])
+                rows.append(row)
+
+    return pd.DataFrame(rows)
+
+
+def save_experiment_results(
+    tune_bank: dict,
+    tune_ctg: dict,
+    res_bank: dict,
+    res_ctg: dict,
+    imb_bank: dict,
+    imb_ctg: dict,
+    base_bank: dict,
+    base_ctg: dict,
+    total_runtime_sec: float,
+    results_dir: str = "../outputs/results"
+) -> None:
+    """
+    Guarda todos os resultados em formatos diretamente legíveis (.csv e .json)
+    na diretoria outputs/results:
+      - tuning_results.csv
+      - final_results_bank.csv
+      - final_results_ctg.csv
+      - final_results_all.csv e final_results_all.json
+
+    Parâmetros:
+        - tune_bank, tune_ctg : dict (resultados do Step 6)
+        - res_bank, res_ctg : dict (resultados das 30 runs do Step 7)
+        - imb_bank, imb_ctg : dict (resultados do estudo de desequilíbrio do Step 8)
+        - base_bank, base_ctg : dict (resultados dos modelos de referência do Step 9)
+        - total_runtime_sec : float (tempo total de execução do estudo em segundos)
+        - results_dir : str (diretoria de destino)
+    Retorna:
+        - None
+    """
+    import json
+
+    os.makedirs(results_dir, exist_ok=True)
+
+    # 1. tuning_results.csv
+    tune_rows = []
+    for tune_res in (tune_bank, tune_ctg):
+        ds = tune_res["dataset_name"]
+        for a_idx, aid in enumerate(tune_res["arch_ids"]):
+            for alg_idx, alg in enumerate(tune_res["alg_names"]):
+                for l_idx, lr_val in enumerate(tune_res["lr_grid"]):
+                    tune_rows.append({
+                        "dataset": ds,
+                        "architecture": aid,
+                        "algorithm": alg,
+                        "learning_rate": float(lr_val),
+                        "val_ce_median": float(tune_res["val_med"][a_idx, alg_idx, l_idx]),
+                        "val_ce_mean": float(tune_res["val_mean"][a_idx, alg_idx, l_idx]),
+                        "val_ce_std": float(tune_res["val_std"][a_idx, alg_idx, l_idx]),
+                        "is_selected": bool(np.isclose(lr_val, tune_res["best_lr"][a_idx, alg_idx])),
+                    })
+    pd.DataFrame(tune_rows).to_csv(os.path.join(results_dir, "tuning_results.csv"), index=False, float_format="%.6f")
+
+    # 2. final_results_bank.csv, final_results_ctg.csv e final_results_all.csv
+    df_bank_runs = _build_runs_dataframe(res_bank)
+    df_ctg_runs = _build_runs_dataframe(res_ctg)
+    df_all_runs = pd.concat([df_bank_runs, df_ctg_runs], ignore_index=True)
+
+    df_bank_runs.to_csv(os.path.join(results_dir, "final_results_bank.csv"), index=False, float_format="%.6f")
+    df_ctg_runs.to_csv(os.path.join(results_dir, "final_results_ctg.csv"), index=False, float_format="%.6f")
+    df_all_runs.to_csv(os.path.join(results_dir, "final_results_all.csv"), index=False, float_format="%.6f")
+
+    # 3. final_results_all.json (resumo legível de hiperparâmetros, baselines, imbalance e tempo total)
+    summary_json = {
+        "total_runtime_sec": round(total_runtime_sec, 3),
+        "total_runtime_min": round(total_runtime_sec / 60.0, 3),
+        "selected_learning_rates": {
+            "Bank": {
+                aid: {"GD": float(tune_bank["best_lr"][i, 0]), "Adam": float(tune_bank["best_lr"][i, 1])}
+                for i, aid in enumerate(["A", "B", "C"])
+            },
+            "CTG": {
+                aid: {"GD": float(tune_ctg["best_lr"][i, 0]), "Adam": float(tune_ctg["best_lr"][i, 1])}
+                for i, aid in enumerate(["A", "B", "C"])
+            },
+        },
+        "baselines": {
+            "Bank": {
+                "majority_macro_f1": round(float(base_bank["majority"]["f1_macro"]), 4),
+                "logreg_macro_f1": round(float(base_bank["logistic_regression"]["f1_macro"]), 4),
+                "logreg_roc_auc": round(float(base_bank["logistic_regression"]["roc_auc"]), 4),
+            },
+            "CTG": {
+                "majority_macro_f1": round(float(base_ctg["majority"]["f1_macro"]), 4),
+                "logreg_macro_f1": round(float(base_ctg["logistic_regression"]["f1_macro"]), 4),
+                "logreg_accuracy": round(float(base_ctg["logistic_regression"]["accuracy"]), 4),
+            },
+        },
+        "imbalance_weighted_macro_f1_mean": {
+            "Bank_Adam": {
+                aid: round(float(np.mean([imb_bank["weighted_metrics_def"][(i, k)]["f1_macro"] for k in range(30)])), 4)
+                for i, aid in enumerate(["A", "B", "C"])
+            },
+            "CTG_Adam": {
+                aid: round(float(np.mean([imb_ctg["weighted_metrics_def"][(i, k)]["f1_macro"] for k in range(30)])), 4)
+                for i, aid in enumerate(["A", "B", "C"])
+            },
+        },
+    }
+
+    with open(os.path.join(results_dir, "final_results_all.json"), "w", encoding="utf-8") as f:
+        json.dump(summary_json, f, indent=2, ensure_ascii=False)
+
+    print(f"Resultados guardados em formato legível (.csv e .json) em: {results_dir}")
