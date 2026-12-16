@@ -5,9 +5,18 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import time
 
-# Lista das 21 features do dataset Cardiotocography (CTG)
+# Lista das 21 features normalizadas do dataset Cardiotocography (CTG)
 CTG_FEATURES = [
     "LB", "AC", "FM", "UC", "DL", "DS", "DP",
+    "ASTV", "MSTV", "ALTV", "MLTV", "Width",
+    "Min", "Max", "Nmax", "Nzeros", "Mode",
+    "Mean", "Median", "Variance", "Tendency"
+]
+
+# Na folha 'Data' de CTG.xls, AC..DP aparecem primeiro como contagens brutas (colunas 2..7)
+# e depois como taxas por segundo (colunas 11..16, renomeadas pelo pandas para AC.1..DP.1).
+CTG_DATA_SHEET_COLS = [
+    "LB", "AC.1", "FM.1", "UC.1", "DL.1", "DS.1", "DP.1",
     "ASTV", "MSTV", "ALTV", "MLTV", "Width",
     "Min", "Max", "Nmax", "Nzeros", "Mode",
     "Mean", "Median", "Variance", "Tendency"
@@ -42,7 +51,7 @@ def load_ctg(filepath: str) -> tuple[pd.DataFrame, pd.Series, pd.DataFrame]:
     e extrai identificadores da folha Raw Data para inspeção e análise de leakage.
 
     Parâmetros:
-        - filepath : str (caminho para o ficheiro CTG.xlsx)
+        - filepath : str (caminho para o ficheiro CTG.xls)
     
     Retorna:
         - X_df : pd.DataFrame (DataFrame com as 21 features do CTG)
@@ -53,7 +62,10 @@ def load_ctg(filepath: str) -> tuple[pd.DataFrame, pd.Series, pd.DataFrame]:
     # Remove linhas vazias ou linhas de rodapé sem alvo NSP
     df_data = df_data.dropna(subset=["NSP"]).reset_index(drop=True)
 
-    X_df = df_data[CTG_FEATURES].astype(np.float64)
+    # Seleciona as 21 features temporais por unidade de tempo (AC.1..DP.1) e não as contagens brutas
+    cols_to_select = CTG_DATA_SHEET_COLS if "AC.1" in df_data.columns else CTG_FEATURES
+    X_df = df_data[cols_to_select].astype(np.float64)
+    X_df.columns = CTG_FEATURES
     y_ser = df_data["NSP"].astype(np.int64) - 1
 
     # Extrai identificadores da folha Raw Data para inspeção e análise de leakage
@@ -1289,8 +1301,10 @@ def line_search_wolfe(theta: np.ndarray,p: np.ndarray,f0: float,g0: np.ndarray,l
     dg0 = float(np.dot(p, g0))
     evals = 0
 
-    f_new = f0
-    g_new = g0
+    best_alpha = 0.0
+    best_f = f0
+    best_g = g0
+    found_valid = False
     f_prev = f0
 
     max_ls = min(max_ls_cfg, max(1, rem_evals))
@@ -1298,13 +1312,17 @@ def line_search_wolfe(theta: np.ndarray,p: np.ndarray,f0: float,g0: np.ndarray,l
     for k in range(1, max_ls + 1):
         f_try, g_try = loss_grad(theta + alpha * p, layers, X, Y, task=task, sample_weights=sample_weights)
         evals += 1
-        f_new = f_try
-        g_new = g_try
 
         if not np.isfinite(f_try) or not np.all(np.isfinite(g_try)):
             alpha_high = alpha
             alpha = 0.5 * (alpha_low + alpha_high)
             continue
+
+        if (not found_valid) or (f_try < best_f):
+            best_alpha = alpha
+            best_f = f_try
+            best_g = g_try
+            found_valid = True
 
         dg_try = float(np.dot(p, g_try))
 
@@ -1313,7 +1331,7 @@ def line_search_wolfe(theta: np.ndarray,p: np.ndarray,f0: float,g0: np.ndarray,l
             alpha = 0.5 * (alpha_low + alpha_high)
         else:
             if abs(dg_try) <= -c2 * dg0:
-                return alpha, f_new, g_new, evals
+                return alpha, f_try, g_try, evals
             if dg_try >= 0.0:
                 alpha_high = alpha
             else:
@@ -1325,7 +1343,7 @@ def line_search_wolfe(theta: np.ndarray,p: np.ndarray,f0: float,g0: np.ndarray,l
 
         f_prev = f_try
 
-    return alpha, f_new, g_new, evals
+    return best_alpha, best_f, best_g, evals
 
 
 def _bfgs_update_inplace(H: np.ndarray, s: np.ndarray, y_vec: np.ndarray) -> None:
@@ -2389,23 +2407,54 @@ def run_imbalance_study(dataset_dict: dict,exp_res_unweighted: dict,tuning_res: 
         w_def = [weighted_metrics_def[(a_idx, k)] for k in range(n_runs)]
 
         print(f"Arquitetura {aid} ({chosen_alg}):")
-        print(f"  Sem pesos (tau=0.5)  -> Acc: {np.mean([m['accuracy'] for m in unw_def]):.4f} | "
-              f"BalAcc: {np.mean([m['balanced_accuracy'] for m in unw_def]):.4f} | "
-              f"Macro-F1: {np.mean([m['f1_macro'] for m in unw_def]):.4f}")
-        print(f"  Com pesos (tau=0.5)  -> Acc: {np.mean([m['accuracy'] for m in w_def]):.4f} | "
-              f"BalAcc: {np.mean([m['balanced_accuracy'] for m in w_def]):.4f} | "
-              f"Macro-F1: {np.mean([m['f1_macro'] for m in w_def]):.4f}")
         if task == "binary":
+            print(
+                f"  Sem pesos (tau=0.5)  -> Acc: {np.mean([m['accuracy'] for m in unw_def]):.4f} | "
+                f"BalAcc: {np.mean([m['balanced_accuracy'] for m in unw_def]):.4f} | "
+                f"Macro-F1: {np.mean([m['f1_macro'] for m in unw_def]):.4f} | "
+                f"Prec(yes): {np.mean([m['precision_pos'] for m in unw_def]):.4f} | "
+                f"Rec(yes): {np.mean([m['recall_pos'] for m in unw_def]):.4f}"
+            )
+            print(
+                f"  Com pesos (tau=0.5)  -> Acc: {np.mean([m['accuracy'] for m in w_def]):.4f} | "
+                f"BalAcc: {np.mean([m['balanced_accuracy'] for m in w_def]):.4f} | "
+                f"Macro-F1: {np.mean([m['f1_macro'] for m in w_def]):.4f} | "
+                f"Prec(yes): {np.mean([m['precision_pos'] for m in w_def]):.4f} | "
+                f"Rec(yes): {np.mean([m['recall_pos'] for m in w_def]):.4f}"
+            )
             unw_tun = [exp_res_unweighted["test_metrics_tuned_th"][(a_idx, alg_idx_ref, k)] for k in range(n_runs)]
             w_tun = [weighted_metrics_tuned[(a_idx, k)] for k in range(n_runs)]
-            print(f"  Sem pesos (tau* val) -> Acc: {np.mean([m['accuracy'] for m in unw_tun]):.4f} | "
-                  f"BalAcc: {np.mean([m['balanced_accuracy'] for m in unw_tun]):.4f} | "
-                  f"Macro-F1: {np.mean([m['f1_macro'] for m in unw_tun]):.4f} | "
-                  f"tau*={np.mean(exp_res_unweighted['selected_thresholds'][a_idx, alg_idx_ref]):.3f}")
-            print(f"  Com pesos (tau* val) -> Acc: {np.mean([m['accuracy'] for m in w_tun]):.4f} | "
-                  f"BalAcc: {np.mean([m['balanced_accuracy'] for m in w_tun]):.4f} | "
-                  f"Macro-F1: {np.mean([m['f1_macro'] for m in w_tun]):.4f} | "
-                  f"tau*={np.mean(weighted_thresholds[a_idx]):.3f}")
+            print(
+                f"  Sem pesos (tau* val) -> Acc: {np.mean([m['accuracy'] for m in unw_tun]):.4f} | "
+                f"BalAcc: {np.mean([m['balanced_accuracy'] for m in unw_tun]):.4f} | "
+                f"Macro-F1: {np.mean([m['f1_macro'] for m in unw_tun]):.4f} | "
+                f"Prec(yes): {np.mean([m['precision_pos'] for m in unw_tun]):.4f} | "
+                f"Rec(yes): {np.mean([m['recall_pos'] for m in unw_tun]):.4f} | "
+                f"tau*={np.mean(exp_res_unweighted['selected_thresholds'][a_idx, alg_idx_ref]):.3f}"
+            )
+            print(
+                f"  Com pesos (tau* val) -> Acc: {np.mean([m['accuracy'] for m in w_tun]):.4f} | "
+                f"BalAcc: {np.mean([m['balanced_accuracy'] for m in w_tun]):.4f} | "
+                f"Macro-F1: {np.mean([m['f1_macro'] for m in w_tun]):.4f} | "
+                f"Prec(yes): {np.mean([m['precision_pos'] for m in w_tun]):.4f} | "
+                f"Rec(yes): {np.mean([m['recall_pos'] for m in w_tun]):.4f} | "
+                f"tau*={np.mean(weighted_thresholds[a_idx]):.3f}"
+            )
+        else:
+            print(
+                f"  Sem pesos    -> Acc: {np.mean([m['accuracy'] for m in unw_def]):.4f} | "
+                f"BalAcc: {np.mean([m['balanced_accuracy'] for m in unw_def]):.4f} | "
+                f"Macro-F1: {np.mean([m['f1_macro'] for m in unw_def]):.4f} | "
+                f"Suspect(P/R): {np.mean([m['precision_per_class'][1] for m in unw_def]):.4f}/{np.mean([m['recall_per_class'][1] for m in unw_def]):.4f} | "
+                f"Pathologic(P/R): {np.mean([m['precision_per_class'][2] for m in unw_def]):.4f}/{np.mean([m['recall_per_class'][2] for m in unw_def]):.4f}"
+            )
+            print(
+                f"  Com pesos w_c-> Acc: {np.mean([m['accuracy'] for m in w_def]):.4f} | "
+                f"BalAcc: {np.mean([m['balanced_accuracy'] for m in w_def]):.4f} | "
+                f"Macro-F1: {np.mean([m['f1_macro'] for m in w_def]):.4f} | "
+                f"Suspect(P/R): {np.mean([m['precision_per_class'][1] for m in w_def]):.4f}/{np.mean([m['recall_per_class'][1] for m in w_def]):.4f} | "
+                f"Pathologic(P/R): {np.mean([m['precision_per_class'][2] for m in w_def]):.4f}/{np.mean([m['recall_per_class'][2] for m in w_def]):.4f}"
+            )
         print("-" * 88)
 
     return {
@@ -2908,10 +2957,10 @@ def plot_imbalance_comparison(exp_res_unweighted: dict,imb_res: dict,dataset_nam
     n_runs = imb_res["n_runs"]
     task = imb_res["task"]
 
-    fig, axes = plt.subplots(1, 3, figsize=(14.5, 4.5), sharey=True)
-    x = np.arange(3)
+    fig, axes = plt.subplots(1, 3, figsize=(16.5, 4.6), sharey=True)
 
     if task == "binary":
+        x = np.arange(4)
         w = 0.19
         for a_idx, aid in enumerate(arch_ids):
             u_def = [exp_res_unweighted["test_metrics_default"][(a_idx, alg_idx, k)] for k in range(n_runs)]
@@ -2920,9 +2969,11 @@ def plot_imbalance_comparison(exp_res_unweighted: dict,imb_res: dict,dataset_nam
             w_tun = [imb_res["weighted_metrics_tuned"][(a_idx, k)] for k in range(n_runs)]
 
             def _vals(lst):
+                """Extrai médias de Balanced Accuracy, Macro-F1, Precision(yes) e Recall(yes)."""
                 return [
                     np.mean([m["balanced_accuracy"] for m in lst]),
                     np.mean([m["f1_macro"] for m in lst]),
+                    np.mean([m["precision_pos"] for m in lst]),
                     np.mean([m["recall_pos"] for m in lst]),
                 ]
 
@@ -2932,7 +2983,7 @@ def plot_imbalance_comparison(exp_res_unweighted: dict,imb_res: dict,dataset_nam
             ax.bar(x + 0.5 * w, _vals(w_def), w, color="#DD8452", edgecolor="black", label="Com pesos (τ=0.5)")
             ax.bar(x + 1.5 * w, _vals(w_tun), w, color="#C44E52", edgecolor="black", label="Com pesos (τ* val)")
             ax.set_xticks(x)
-            ax.set_xticklabels(["Bal. Acc", "Macro-F1", "Recall (yes)"])
+            ax.set_xticklabels(["Bal. Acc", "Macro-F1", "Prec (yes)", "Rec (yes)"], fontsize=8.5)
             ax.set_ylim(0, 1.0)
             ax.set_title(f"{dataset_name} — Arq {aid} ({imb_res['chosen_alg']})", fontweight="bold")
             if a_idx == 0:
@@ -2940,15 +2991,20 @@ def plot_imbalance_comparison(exp_res_unweighted: dict,imb_res: dict,dataset_nam
                 ax.legend(fontsize=7.5, loc="upper left")
             ax.grid(axis="y", linestyle="--", alpha=0.45)
     else:
-        w = 0.30
+        x = np.arange(6)
+        w = 0.34
         for a_idx, aid in enumerate(arch_ids):
             u_def = [exp_res_unweighted["test_metrics_default"][(a_idx, alg_idx, k)] for k in range(n_runs)]
             w_def = [imb_res["weighted_metrics_def"][(a_idx, k)] for k in range(n_runs)]
 
             def _vals_mc(lst):
+                """Extrai médias de Balanced Accuracy, Macro-F1 e Precision/Recall das minoritárias."""
                 return [
                     np.mean([m["balanced_accuracy"] for m in lst]),
                     np.mean([m["f1_macro"] for m in lst]),
+                    np.mean([m["precision_per_class"][1] for m in lst]),
+                    np.mean([m["recall_per_class"][1] for m in lst]),
+                    np.mean([m["precision_per_class"][2] for m in lst]),
                     np.mean([m["recall_per_class"][2] for m in lst]),
                 ]
 
@@ -2956,7 +3012,7 @@ def plot_imbalance_comparison(exp_res_unweighted: dict,imb_res: dict,dataset_nam
             ax.bar(x - 0.5 * w, _vals_mc(u_def), w, color="#4C72B0", edgecolor="black", label="Sem pesos")
             ax.bar(x + 0.5 * w, _vals_mc(w_def), w, color="#C44E52", edgecolor="black", label="Com pesos (w_c)")
             ax.set_xticks(x)
-            ax.set_xticklabels(["Bal. Acc", "Macro-F1", "Recall Pathologic"])
+            ax.set_xticklabels(["Bal.Acc", "Macro-F1", "P(Susp)", "R(Susp)", "P(Path)", "R(Path)"], fontsize=8, rotation=20)
             ax.set_ylim(0, 1.05)
             ax.set_title(f"{dataset_name} — Arq {aid} ({imb_res['chosen_alg']})", fontweight="bold")
             if a_idx == 0:
@@ -3166,3 +3222,86 @@ def save_experiment_results(
         json.dump(summary_json, f, indent=2, ensure_ascii=False)
 
     print(f"Resultados guardados em formato legível (.csv e .json) em: {results_dir}")
+
+
+def display_all_runs_tables(
+    tune_bank: dict,
+    tune_ctg: dict,
+    res_bank: dict,
+    res_ctg: dict,
+) -> None:
+    """
+    Imprime no notebook as tabelas completas de todas as execuções de tuning
+    e de todas as 540 execuções finais (2 datasets x 3 arquiteturas x 3 algoritmos x 30 runs),
+    incluindo métricas por run, resumo do histórico de perdas, avaliações de gradiente e tempos.
+
+    Parâmetros:
+        - tune_bank : dict (resultados do Step 6 para o Bank Marketing)
+        - tune_ctg : dict (resultados do Step 6 para o Cardiotocography)
+        - res_bank : dict (resultados do Step 7 para o Bank Marketing)
+        - res_ctg : dict (resultados do Step 7 para o Cardiotocography)
+    Retorna:
+        - None (imprime as tabelas completas na saída do notebook)
+    """
+    tune_rows = []
+    for tune_res in (tune_bank, tune_ctg):
+        ds = tune_res["dataset_name"]
+        for a_idx, aid in enumerate(tune_res["arch_ids"]):
+            for alg_idx, alg in enumerate(tune_res["alg_names"]):
+                for l_idx, lr_val in enumerate(tune_res["lr_grid"]):
+                    tune_rows.append({
+                        "dataset": ds,
+                        "arch": aid,
+                        "alg": alg,
+                        "lr": float(lr_val),
+                        "val_ce_med": float(tune_res["val_med"][a_idx, alg_idx, l_idx]),
+                        "val_ce_mean": float(tune_res["val_mean"][a_idx, alg_idx, l_idx]),
+                        "val_ce_std": float(tune_res["val_std"][a_idx, alg_idx, l_idx]),
+                        "selected": bool(np.isclose(lr_val, tune_res["best_lr"][a_idx, alg_idx])),
+                    })
+    df_tune = pd.DataFrame(tune_rows)
+
+    def _add_history_cols(df_runs: pd.DataFrame, exp_res: dict) -> pd.DataFrame:
+        """Anexa colunas de resumo do histórico de perdas (treino/validação) por run."""
+        arch_ids = exp_res["arch_ids"]
+        alg_names = exp_res["alg_names"]
+        n_runs = exp_res["n_runs"]
+        tr_init, tr_final, va_init, va_best, best_ep = [], [], [], [], []
+        for a_idx, _ in enumerate(arch_ids):
+            for alg_idx, _ in enumerate(alg_names):
+                for k in range(n_runs):
+                    hs = exp_res["histories"][(a_idx, alg_idx, k)]
+                    va_arr = hs["va_loss"]
+                    best_i = int(np.argmin(va_arr))
+                    tr_init.append(float(hs["tr_loss"][0]))
+                    tr_final.append(float(hs["tr_loss"][-1]))
+                    va_init.append(float(va_arr[0]))
+                    va_best.append(float(hs["best_va_loss"]))
+                    best_ep.append(float(hs["epoch_eq"][best_i]))
+        df_out = df_runs.copy()
+        df_out["tr_loss_0"] = tr_init
+        df_out["tr_loss_end"] = tr_final
+        df_out["va_loss_0"] = va_init
+        df_out["va_loss_best"] = va_best
+        df_out["best_ep_eq"] = best_ep
+        return df_out
+
+    df_bank_full = _add_history_cols(_build_runs_dataframe(res_bank), res_bank)
+    df_ctg_full = _add_history_cols(_build_runs_dataframe(res_ctg), res_ctg)
+
+    with pd.option_context("display.max_rows", None, "display.max_columns", None, "display.width", 240):
+        print("=" * 104)
+        print(" REGISTO COMPLETO DE TUNING (STEP 6 — TODAS AS COMBINAÇÕES E LEARNING RATES)")
+        print("=" * 104)
+        print(df_tune.to_string(index=False, float_format=lambda v: f"{v:.6g}"))
+
+        print("\n" + "=" * 104)
+        print(" REGISTO COMPLETO POR RUN — BANK MARKETING (STEP 7 — 270 RUNS)")
+        print("=" * 104)
+        print(df_bank_full.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+
+        print("\n" + "=" * 104)
+        print(" REGISTO COMPLETO POR RUN — CARDIOTOCOGRAPHY (STEP 7 — 270 RUNS)")
+        print("=" * 104)
+        print(df_ctg_full.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+        print("=" * 104 + "\n")
