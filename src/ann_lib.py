@@ -4,6 +4,7 @@ import os
 import matplotlib.pyplot as plt
 import seaborn as sns
 import time
+from IPython.display import display, HTML
 
 # Lista das 21 features normalizadas do dataset Cardiotocography (CTG)
 CTG_FEATURES = [
@@ -3231,17 +3232,17 @@ def display_all_runs_tables(
     res_ctg: dict,
 ) -> None:
     """
-    Imprime no notebook as tabelas completas de todas as execuções de tuning
+    Exibe no notebook as tabelas completas de todas as execuções de tuning
     e de todas as 540 execuções finais (2 datasets x 3 arquiteturas x 3 algoritmos x 30 runs),
-    incluindo métricas por run, resumo do histórico de perdas, avaliações de gradiente e tempos.
+    formatadas em HTML com cabeçalho fixo para que cada run fique numa única linha.
 
     Parâmetros:
-        - tune_bank : dict (resultados do Step 6 para o Bank Marketing)
-        - tune_ctg : dict (resultados do Step 6 para o Cardiotocography)
-        - res_bank : dict (resultados do Step 7 para o Bank Marketing)
-        - res_ctg : dict (resultados do Step 7 para o Cardiotocography)
+    - tune_bank : dict (resultados do Step 6 para o Bank Marketing)
+    - tune_ctg : dict (resultados do Step 6 para o Cardiotocography)
+    - res_bank : dict (resultados do Step 7 para o Bank Marketing)
+    - res_ctg : dict (resultados do Step 7 para o Cardiotocography)
     Retorna:
-        - None (imprime as tabelas completas na saída do notebook)
+    - None (renderiza as tabelas HTML na saída do notebook)
     """
     tune_rows = []
     for tune_res in (tune_bank, tune_ctg):
@@ -3262,7 +3263,7 @@ def display_all_runs_tables(
     df_tune = pd.DataFrame(tune_rows)
 
     def _add_history_cols(df_runs: pd.DataFrame, exp_res: dict) -> pd.DataFrame:
-        """Anexa colunas de resumo do histórico de perdas (treino/validação) por run."""
+        """Anexa colunas de resumo do histórico de perdas e compacta nomes para caber em linha."""
         arch_ids = exp_res["arch_ids"]
         alg_names = exp_res["alg_names"]
         n_runs = exp_res["n_runs"]
@@ -3277,31 +3278,90 @@ def display_all_runs_tables(
                     tr_final.append(float(hs["tr_loss"][-1]))
                     va_init.append(float(va_arr[0]))
                     va_best.append(float(hs["best_va_loss"]))
-                    best_ep.append(float(hs["epoch_eq"][best_i]))
+                    best_ep.append(int(round(float(hs["epoch_eq"][best_i]))))
         df_out = df_runs.copy()
-        df_out["tr_loss_0"] = tr_init
-        df_out["tr_loss_end"] = tr_final
-        df_out["va_loss_0"] = va_init
-        df_out["va_loss_best"] = va_best
-        df_out["best_ep_eq"] = best_ep
-        return df_out
+        df_out["tr_0"] = tr_init
+        df_out["tr_end"] = tr_final
+        df_out["va_0"] = va_init
+        df_out["va_best"] = va_best
+        df_out["best_ep"] = best_ep
+
+        rename_map = {
+            "architecture": "arch",
+            "algorithm": "alg",
+            "accuracy": "acc",
+            "balanced_accuracy": "bal_acc",
+            "macro_precision": "macro_p",
+            "macro_recall": "macro_r",
+            "test_cross_entropy": "test_ce",
+            "grad_evals": "grad_ev",
+            "elapsed_time_sec": "time_s",
+            "average_precision": "pr_auc",
+            "tuned_threshold": "thr",
+            "tuned_macro_f1": "tuned_f1",
+            "tuned_f1_pos": "f1_pos",
+            "f1_normal": "f1_norm",
+            "f1_suspect": "f1_susp",
+            "f1_pathologic": "f1_path",
+        }
+        return df_out.rename(columns={k: v for k, v in rename_map.items() if k in df_out.columns})
+
+    def _render_html_table(df: pd.DataFrame, title: str, float_fmt: str = "{:.4f}", highlight_col: str = None) -> None:
+        """Renderiza DataFrame em HTML sem quebra de linha e com cabeçalho fixo."""
+        df_disp = df.copy()
+        for col in df_disp.select_dtypes(include=["float64", "float32"]).columns:
+            df_disp[col] = df_disp[col].map(lambda x: float_fmt.format(x))
+
+        rows_html = []
+        for _, row in df_disp.iterrows():
+            is_sel = bool(highlight_col and row.get(highlight_col, False))
+            row_style = ' style="background-color:#dcfce7;font-weight:bold;"' if is_sel else ""
+            cells = "".join(f"<td>{val}</td>" for val in row)
+            rows_html.append(f"<tr{row_style}>{cells}</tr>")
+
+        headers = "".join(f"<th>{col}</th>" for col in df_disp.columns)
+        html = f"""
+        <div style="margin: 14px 0;">
+            <div style="font-family:sans-serif;font-weight:bold;font-size:13px;margin-bottom:6px;color:#111827;">
+                {title} ({len(df_disp)} linhas)
+            </div>
+            <div style="max-height:420px;overflow:auto;border:1px solid #cbd5e1;border-radius:6px;">
+                <table style="border-collapse:collapse;font-family:monospace;font-size:11.5px;width:100%;white-space:nowrap;">
+                    <thead>
+                        <tr style="background-color:#1e293b;color:#f8fafc;position:sticky;top:0;z-index:1;">
+                            {headers}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {''.join(rows_html)}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <style>
+            table th, table td {{ padding: 4px 8px; border-bottom: 1px solid #e2e8f0; text-align: right; }}
+            table tbody tr:nth-child(even) {{ background-color: #f8fafc; }}
+            table tbody tr:hover {{ background-color: #eff6ff; }}
+        </style>
+        """
+        display(HTML(html))
 
     df_bank_full = _add_history_cols(_build_runs_dataframe(res_bank), res_bank)
     df_ctg_full = _add_history_cols(_build_runs_dataframe(res_ctg), res_ctg)
 
-    with pd.option_context("display.max_rows", None, "display.max_columns", None, "display.width", 240):
-        print("=" * 104)
-        print(" REGISTO COMPLETO DE TUNING (STEP 6 — TODAS AS COMBINAÇÕES E LEARNING RATES)")
-        print("=" * 104)
-        print(df_tune.to_string(index=False, float_format=lambda v: f"{v:.6g}"))
-
-        print("\n" + "=" * 104)
-        print(" REGISTO COMPLETO POR RUN — BANK MARKETING (STEP 7 — 270 RUNS)")
-        print("=" * 104)
-        print(df_bank_full.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
-
-        print("\n" + "=" * 104)
-        print(" REGISTO COMPLETO POR RUN — CARDIOTOCOGRAPHY (STEP 7 — 270 RUNS)")
-        print("=" * 104)
-        print(df_ctg_full.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
-        print("=" * 104 + "\n")
+    _render_html_table(
+        df_tune,
+        "REGISTO COMPLETO DE TUNING (STEP 6 — TODAS AS COMBINAÇÕES E LEARNING RATES)",
+        float_fmt="{:.6g}",
+        highlight_col="selected",
+    )
+    _render_html_table(
+        df_bank_full,
+        "REGISTO COMPLETO POR RUN — BANK MARKETING (STEP 7 — 270 RUNS)",
+        float_fmt="{:.4f}",
+    )
+    _render_html_table(
+        df_ctg_full,
+        "REGISTO COMPLETO POR RUN — CARDIOTOCOGRAPHY (STEP 7 — 270 RUNS)",
+        float_fmt="{:.4f}",
+    )
