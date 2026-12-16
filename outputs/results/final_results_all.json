@@ -1,6 +1,6 @@
 {
-  "total_runtime_sec": 5910.1,
-  "total_runtime_min": 98.502,
+  "total_runtime_sec": 7873.087,
+  "total_runtime_min": 131.218,
   "selected_learning_rates": {
     "Bank": {
       "A": {
@@ -22,7 +22,7 @@
         "Adam": 0.002154434690031882
       },
       "B": {
-        "GD": 0.046415888336127774,
+        "GD": 0.21544346900318823,
         "Adam": 0.00046415888336127773
       },
       "C": {
@@ -39,8 +39,8 @@
     },
     "CTG": {
       "majority_macro_f1": 0.2912,
-      "logreg_macro_f1": 0.7916,
-      "logreg_accuracy": 0.8972
+      "logreg_macro_f1": 0.8142,
+      "logreg_accuracy": 0.9097
     }
   },
   "imbalance_weighted_macro_f1_mean": {
@@ -50,9 +50,9 @@
       "C": 0.6072
     },
     "CTG_Adam": {
-      "A": 0.847,
-      "B": 0.8458,
-      "C": 0.8503
+      "A": 0.8362,
+      "B": 0.8492,
+      "C": 0.8287
     }
   }
 }
