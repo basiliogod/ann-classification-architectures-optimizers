@@ -3321,16 +3321,38 @@ def display_all_runs_tables(
 
         headers = "".join(f"<th>{col}</th>" for col in df_disp.columns)
         html = f"""
+        <style>
+            .runs-table {{
+                border-collapse: collapse;
+                font-family: monospace;
+                font-size: 11.5px;
+                width: max-content;
+                table-layout: auto;
+            }}
+            .runs-table th, .runs-table td {{
+                padding: 4px 10px;
+                border-bottom: 1px solid #e2e8f0;
+                text-align: right;
+                white-space: nowrap;
+            }}
+            .runs-table thead th {{
+                background-color: #1e293b;
+                color: #f8fafc;
+                position: sticky;
+                top: 0;
+                z-index: 1;
+            }}
+            .runs-table tbody tr:nth-child(even) {{ background-color: #f8fafc; }}
+            .runs-table tbody tr:hover {{ background-color: #eff6ff; }}
+        </style>
         <div style="margin: 14px 0;">
             <div style="font-family:sans-serif;font-weight:bold;font-size:13px;margin-bottom:6px;color:#111827;">
                 {title} ({len(df_disp)} linhas)
             </div>
             <div style="max-height:420px;overflow:auto;border:1px solid #cbd5e1;border-radius:6px;">
-                <table style="border-collapse:collapse;font-family:monospace;font-size:11.5px;width:100%;white-space:nowrap;">
+                <table class="runs-table">
                     <thead>
-                        <tr style="background-color:#1e293b;color:#f8fafc;position:sticky;top:0;z-index:1;">
-                            {headers}
-                        </tr>
+                        <tr>{headers}</tr>
                     </thead>
                     <tbody>
                         {''.join(rows_html)}
@@ -3338,11 +3360,6 @@ def display_all_runs_tables(
                 </table>
             </div>
         </div>
-        <style>
-            table th, table td {{ padding: 4px 8px; border-bottom: 1px solid #e2e8f0; text-align: right; }}
-            table tbody tr:nth-child(even) {{ background-color: #f8fafc; }}
-            table tbody tr:hover {{ background-color: #eff6ff; }}
-        </style>
         """
         display(HTML(html))
 
