@@ -22,7 +22,7 @@ To evaluate model capacity, optimizer dynamics, and imbalance sensitivity under 
 - **Bank Marketing Engineering ($d = 48$):**
   - Excluded the *post-hoc* call duration feature (`duration`) from the main pipeline because it is unavailable before the call. A separate $d = 49$ experiment with Architecture A + Adam raises macro-F1 from $0.5868$ to $0.6958$ and ROC-AUC from $0.7218$ to $0.8965$.
   - Decoupled the sentinel value `pdays == -1` ($81.95\%$ never previously contacted) into a binary indicator `prev_contacted` and replaced `-1` with `0`.
-  - Applied skew-reducing logarithmic transforms: $\operatorname{sgn}(x)\ln(1+|x|)$ on `balance` and $\ln(1+x)$ on `campaign` and `previous`.
+  - Applied skew-reducing logarithmic transforms: $\text{sgn}(x)\ln(1+|x|)$ on `balance` and $\ln(1+x)$ on `campaign` and `previous`.
   - Preserved informative `"unknown"` categories under One-Hot Encoding and standardized continuous features via Z-score.
 - **Cardiotocography Engineering ($d = 21$):** Removed footer rows, identifiers from the inputs, and auxiliary columns (`CLASS`). Selected the six per-second event rates (`AC.1`–`DP.1`) alongside the remaining 15 features, preserved clinical outliers, and applied training-only Z-score standardization.
 - **Stratified Data Partitioning ($70\% / 15\% / 15\%$):**
