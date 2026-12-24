@@ -17,13 +17,13 @@
 \usepackage[hidelinks]{hyperref}
 
 % Ajuste fino de margens e espaçamentos mantendo estrutura IEEE de duas colunas
-\usepackage[top=13mm, bottom=14mm, left=13mm, right=13mm, columnsep=4mm]{geometry}
+\usepackage[top=11mm, bottom=12mm, left=12mm, right=12mm, columnsep=4mm]{geometry}
 
-\setlength{\textfloatsep}{3.5pt plus 1pt minus 1pt}
-\setlength{\floatsep}{3pt plus 1pt minus 1pt}
-\setlength{\intextsep}{3.5pt plus 1pt minus 1pt}
-\setlength{\dbltextfloatsep}{3.5pt plus 1pt minus 1pt}
-\setlength{\dblfloatsep}{3pt plus 1pt minus 1pt}
+\setlength{\textfloatsep}{2.5pt plus 1pt minus 1pt}
+\setlength{\floatsep}{2pt plus 1pt minus 1pt}
+\setlength{\intextsep}{2.5pt plus 1pt minus 1pt}
+\setlength{\dbltextfloatsep}{2.5pt plus 1pt minus 1pt}
+\setlength{\dblfloatsep}{2pt plus 1pt minus 1pt}
 \setlength{\abovecaptionskip}{1.5pt}
 \setlength{\belowcaptionskip}{1pt}
 \setlength{\abovedisplayskip}{3pt}
@@ -32,6 +32,22 @@
 
 % Legendas compactas (8pt)
 \captionsetup{font=footnotesize, labelfont=bf}
+
+\lstset{
+    language=Python,
+    basicstyle=\ttfamily\fontsize{6.5pt}{7.4pt}\selectfont,
+    keywordstyle=\color{blue!70!black}\bfseries,
+    commentstyle=\color{green!40!black}\itshape,
+    stringstyle=\color{red!60!black},
+    breaklines=true,
+    frame=single,
+    framesep=2pt,
+    xleftmargin=2pt,
+    xrightmargin=2pt,
+    aboveskip=3pt,
+    belowskip=3pt,
+    showstringspaces=false
+}
 
 \begin{document}
 
@@ -51,7 +67,7 @@
 \maketitle
 
 \begin{abstract}
-Este trabalho apresenta a conceção, implementação de raiz em Python/NumPy e avaliação experimental comparativa de redes neuronais totalmente conectadas aplicadas a problemas de classificação tabular desequilibrada. Partindo de uma arquitetura modular migrada de MATLAB/GNU Octave, desenvolveram-se formulações numericamente estáveis para classificação binária (entropia cruzada binária sobre \textit{logits}) e multiclasse (\textit{softmax} com \textit{log-sum-exp}), verificadas analiticamente por diferenças finitas centradas ($< 8{,}5 \times 10^{-5}$ de erro relativo) e validadas contra implementações de referência à precisão de máquina. Avaliaram-se $18$ combinações experimentais ($2$ conjuntos de dados - \textit{Bank Marketing} e \textit{Cardiotocography} - $\times$ $3$ arquiteturas: referência, larga e profunda $\times$ $3$ otimizadores: \textit{Mini-batch Gradient Descent}, BFGS com pesquisa linear de Strong Wolfe e Adam) ao longo de $30$ inicializações emparelhadas sob orçamento igualitário de $120$ \textit{epoch-equivalents}. Os resultados demonstram que arquiteturas largas de uma camada escondida superam consistentemente a Regressão Logística e o classificador maioritário, atingindo $\text{ROC-AUC} = 0{,}7338$ no \textit{Bank Marketing} e $92{,}02\%$ de exatidão ($\text{macro-F1} = 0{,}8448$) no \textit{Cardiotocography}. O estudo do desequilíbrio entre classes evidencia ainda que o ajuste do limiar de decisão na validação maximiza a \textit{macro}-F1 ($0{,}6602$) no problema binário ruidoso, enquanto a ponderação inversa da frequência na função de custo eleva a \textit{balanced accuracy} para $89{,}71\%$ no problema clínico multiclasse sem penalizar a exatidão global.
+Este trabalho apresenta a conceção, implementação de raiz em Python/NumPy e avaliação experimental comparativa de redes neuronais totalmente conectadas aplicadas a problemas de classificação tabular desequilibrada. Partindo de uma arquitetura modular migrada de MATLAB/GNU Octave, desenvolveram-se formulações numericamente estáveis para classificação binária (entropia cruzada binária sobre \textit{logits}) e multiclasse (\textit{softmax} com \textit{log-sum-exp}), verificadas analiticamente por diferenças finitas centradas ($< 8{,}5 \times 10^{-5}$ de erro relativo) e validadas contra implementações de referência à precisão de máquina. Avaliaram-se $18$ combinações experimentais ($2$ conjuntos de dados - \textit{Bank Marketing} e \textit{Cardiotocography} - $\times$ $3$ arquiteturas: referência, larga e profunda $\times$ $3$ otimizadores: \textit{Mini-batch Gradient Descent}, BFGS com pesquisa linear de Strong Wolfe e Adam) ao longo de $30$ inicializações emparelhadas sob orçamento igualitário de $120$ \textit{epoch-equivalents}. Os resultados demonstram que arquiteturas largas de uma camada escondida superam consistentemente a Regressão Logística e o classificador maioritário, atingindo $\text{ROC-AUC} = 0{,}7338$ no \textit{Bank Marketing} e $93{,}08\%$ de exatidão ($\text{macro-F1} = 0{,}8645$) no \textit{Cardiotocography}. O estudo do desequilíbrio entre classes evidencia ainda que o ajuste do limiar de decisão na validação maximiza a \textit{macro}-F1 ($0{,}6602$) no problema binário ruidoso, enquanto a ponderação inversa da frequência na função de custo eleva a \textit{balanced accuracy} para $89{,}91\%$ no problema clínico multiclasse sem penalizar a exatidão global.
 \end{abstract}
 
 \section{Introdução}
@@ -136,7 +152,7 @@ O problema consiste na classificação multiclasse do estado fetal (\texttt{NSP}
 
 Foram selecionadas estritamente as $21$ variáveis numéricas extraídas dos sinais de frequência cardíaca fetal (FHR) e contrações uterinas (UC): frequência basal \texttt{LB} (bpm, $[106, 160]$); taxas de acelerações (\texttt{AC}), movimentos fetais (\texttt{FM}), contrações uterinas (\texttt{UC}) e desacelerações ligeiras (\texttt{DL}), severas (\texttt{DS}) e prolongadas (\texttt{DP}) por segundo; percentagem e média de variabilidade anormal de curto prazo (\texttt{ASTV}, $[12, 87]\%$; \texttt{MSTV}, $[0{,}2, 7{,}0]$~s) e de longo prazo (\texttt{ALTV}, $[0, 91]\%$; \texttt{MLTV}, $[0{,}0, 50{,}7]$~s); métricas do histograma FHR (\texttt{Width}, \texttt{Min}, \texttt{Max}, \texttt{Nmax}, \texttt{Nzeros}, \texttt{Mode}, \texttt{Mean}, \texttt{Median}, \texttt{Variance}) e tendência do histograma (\texttt{Tendency} $\in \{-1, 0, 1\}$).
 
-Todas as colunas identificadoras e auxiliares presentes na folha de cálculo, incluindo os marcadores temporais (\texttt{b}, \texttt{e}), as contagens brutas não normalizadas, os $10$ indicadores morfológicos binários (\texttt{A}-\texttt{SUSP}) e a classificação morfológica de $10$ classes (\texttt{CLASS}), foram descartadas do conjunto de entrada para evitar \textit{data leakage} sobre o alvo. A verificação de integridade detetou $16$ linhas duplicadas no espaço das $21$ variáveis de entrada ($14$ partilham o mesmo rótulo \texttt{NSP} e $2$ apresentam rótulos distintos), bem como o facto de os $2\,126$ segmentos provirem de apenas $352$ gravações clínicas únicas (\texttt{FileName} na folha \texttt{Raw Data}), aspeto analisado na partição dos dados.
+Todas as colunas identificadoras e auxiliares presentes na folha de cálculo, incluindo os marcadores temporais (\texttt{b}, \texttt{e}), as contagens brutas não normalizadas, os $10$ indicadores morfológicos binários (\texttt{A}-\texttt{SUSP}) e a classificação morfológica de $10$ classes (\texttt{CLASS}), foram descartadas do conjunto de entrada para evitar \textit{data leakage} sobre o alvo (selecionando estritamente as colunas normalizadas \texttt{LB}, \texttt{AC.1}--\texttt{DP.1} e \texttt{ASTV}--\texttt{Tendency}). A verificação de integridade detetou $14$ linhas duplicadas no espaço das $21$ variáveis de entrada ($12$ partilham o mesmo rótulo \texttt{NSP} e $2$ apresentam rótulos distintos), bem como o facto de os $2\,126$ segmentos provirem de apenas $352$ gravações clínicas únicas (\texttt{FileName} na folha \texttt{Raw Data}), aspeto analisado na partição dos dados.
 
 \subsection{Análise Exploratória dos Dados}
 \label{subsec:eda}
@@ -190,7 +206,7 @@ Para o conjunto CTG (Figuras~\ref{fig:eda_ctg_hist}, \ref{fig:eda_ctg_box}, \ref
 \begin{itemize}
     \item \textbf{Grupos de variáveis fortemente correlacionadas ($|r| \ge 0{,}65$):} A matriz de correlação $21 \times 21$ evidencia dois blocos principais de colinearidade. O primeiro corresponde às medidas de tendência central da frequência cardíaca fetal, onde \texttt{Mean}, \texttt{Median}, \texttt{Mode} e \texttt{LB} exibem correlações positivas elevadas entre $+0{,}71$ e $+0{,}95$ (\texttt{Mean} $\leftrightarrow$ \texttt{Median}: $r = +0{,}948$; \texttt{Mode} $\leftrightarrow$ \texttt{Median}: $r = +0{,}933$). O segundo bloco reflete a geometria e dispersão do histograma FHR, onde a largura \texttt{Width} se correlaciona fortemente com o mínimo \texttt{Min} ($r = -0{,}899$), o número de picos \texttt{Nmax} ($r = +0{,}747$), o máximo \texttt{Max} ($r = +0{,}691$) e a variabilidade de curto prazo \texttt{MSTV} ($r = +0{,}661$).
     \item \textbf{Poder discriminativo por classe:} Os \textit{boxplots} e o \textit{pairplot} demonstram que a percentagem de variabilidade anormal de curto e longo prazo (\texttt{ASTV}, \texttt{ALTV}), as desacelerações prolongadas (\texttt{DP}) e a média/mediana da FHR separam eficazmente os fetos normais dos casos suspeitos e patológicos. Em particular, registos patológicos (\texttt{NSP = 3}) concentram valores elevados de \texttt{ASTV}, \texttt{ALTV} e \texttt{DP}, acompanhados de descida acentuada em \texttt{Mean} e \texttt{Median}.
-    \item \textbf{Assimetria e \textit{outliers}:} Variáveis de contagem esparsa como \texttt{Nzeros} ($502$ \textit{outliers} IQR, $23{,}61\%$), movimentos fetais \texttt{FM} ($310$, $14{,}58\%$) e \texttt{ALTV} ($309$, $14{,}53\%$) apresentam mediana nula e caudas longas associadas a eventos clínicos específicos, pelo que devem ser preservadas e normalizadas sem remoção.
+    \item \textbf{Assimetria e \textit{outliers}:} Variáveis de contagem esparsa como \texttt{Nzeros} ($502$ \textit{outliers} IQR, $23{,}61\%$), movimentos fetais \texttt{FM} ($337$, $15{,}85\%$) e \texttt{ALTV} ($309$, $14{,}53\%$) apresentam mediana nula e caudas longas associadas a eventos clínicos específicos, pelo que devem ser preservadas e normalizadas sem remoção.
 \end{itemize}
 
 \begin{figure*}[htbp]
@@ -242,6 +258,18 @@ O pré-processamento do conjunto \textit{Bank Marketing} (\texttt{prepare\_bank\
 
 \subsubsection{Cardiotocography ($d = 21$ variáveis)}
 Para o conjunto \textit{Cardiotocography} (\texttt{prepare\_ctg\_data}), utilizaram-se estritamente as $21$ variáveis numéricas extraídas dos sinais FHR e UC, descartando identificadores e colunas auxiliares (\texttt{CLASS}). Todas as observações e valores extremos clínicos foram preservados, aplicando-se a padronização \textit{Z-score} com médias e desvios padrão calculados apenas no treino. O alvo multiclasse \texttt{NSP} foi codificado em representação \textit{one-hot} de $K = 3$ dimensões, resultando nos pesos de classe $w_0 = 0{,}4280$ (\textit{Normal}), $w_1 = 2{,}4061$ (\textit{Suspect}) e $w_2 = 4{,}0298$ (\textit{Pathologic}).
+
+\begin{lstlisting}[caption={Excerto anotado do pré-processamento sem \textit{data leakage} (\texttt{ann\_lib.py}).}]
+# Bank: tratamento de pdays=-1, assimetria e Z-score apenas no treino
+prev_contacted = (pdays_raw != -1.0).astype(np.float64)
+pdays_clean = np.where(pdays_raw == -1.0, 0.0, pdays_raw)
+bal_log = np.sign(bal) * np.log1p(np.abs(bal))
+num_mean = np.mean(X_num_tr, axis=0)      # estatisticas apenas do treino
+num_std  = np.std(X_num_tr, axis=0)
+X_num_va_sc = (X_num_va - num_mean) / num_std
+# OHE ajustado no treino: categorias ineditas geram linha nula
+mat[:, j] = (vals == cat).astype(np.float64)
+\end{lstlisting}
 
 \subsection{Particionamento dos Dados}
 \label{subsec:partitioning}
@@ -310,19 +338,34 @@ Em ambos os casos, a retropropagação~\cite{b7} suporta ponderação por amostr
  & B (\textit{Wide}) & $5\,001$ & $8{,}443 \times 10^{-5}$ \\
  & C (\textit{Deep}) & $1\,491$ & $6{,}267 \times 10^{-6}$ \\
 \midrule
-\multirow{3}{*}{\textbf{Multiclasse} (Softmax + CCE)} & A (\textit{Reference}) & $253$ & $2{,}936 \times 10^{-7}$ \\
- & B (\textit{Wide}) & $2\,503$ & $4{,}968 \times 10^{-6}$ \\
- & C (\textit{Deep}) & $1\,243$ & $1{,}625 \times 10^{-6}$ \\
+\multirow{3}{*}{\textbf{Multiclasse} (Softmax + CCE)} & A (\textit{Reference}) & $253$ & $1{,}849 \times 10^{-7}$ \\
+ & B (\textit{Wide}) & $2\,503$ & $1{,}294 \times 10^{-5}$ \\
+ & C (\textit{Deep}) & $1\,243$ & $7{,}144 \times 10^{-7}$ \\
 \midrule
 \multicolumn{4}{l}{\textbf{Validação das Métricas de Classificação (Diferença Máx.\ vs.\ \texttt{scikit-learn}):}} \\
 \multicolumn{2}{l}{Bank Marketing (Binário)} & \multicolumn{2}{r}{$5{,}551 \times 10^{-17}$} \\
-\multicolumn{2}{l}{Cardiotocography (Multiclasse)} & \multicolumn{2}{r}{$1{,}110 \times 10^{-16}$} \\
+\multicolumn{2}{l}{Cardiotocography (Multiclasse)} & \multicolumn{2}{r}{$5{,}551 \times 10^{-17}$} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsubsection{Validação das Métricas de Classificação}
-Todas as métricas de avaliação, matriz de confusão, \textit{precision}, \textit{recall} e F1 por classe, médias \textit{macro} e \textit{micro}, \textit{balanced accuracy} e área sob a curva ROC (ROC-AUC, calculada de raiz através da estatística $U$ de Mann-Whitney com tratamento de empates e extensão \textit{One-vs-Rest} no caso multiclasse~\cite{b11}), foram implementadas exclusivamente em NumPy (\texttt{compute\_classification\_metrics}). Numa execução única de verificação contra o \texttt{scikit-learn}~\cite{b14}, a diferença absoluta máxima entre todas as métricas foi de $5{,}551 \times 10^{-17}$ no problema binário e $1{,}110 \times 10^{-16}$ no problema multiclasse (Tabela~\ref{tab:grad_check}), confirmando equivalência numérica à precisão de máquina (\texttt{float64}).
+Todas as métricas de avaliação, matriz de confusão, \textit{precision}, \textit{recall} e F1 por classe, médias \textit{macro} e \textit{micro}, \textit{balanced accuracy} e área sob a curva ROC (ROC-AUC, calculada de raiz através da estatística $U$ de Mann-Whitney com tratamento de empates e extensão \textit{One-vs-Rest} no caso multiclasse~\cite{b11}), foram implementadas exclusivamente em NumPy (\texttt{compute\_classification\_metrics}). Numa execução única de verificação contra o \texttt{scikit-learn}~\cite{b14}, a diferença absoluta máxima entre todas as métricas foi de $5{,}551 \times 10^{-17}$ tanto no problema binário como no multiclasse (Tabela~\ref{tab:grad_check}), confirmando equivalência numérica à precisão de máquina (\texttt{float64}).
+
+\begin{lstlisting}[caption={Cálculo estável da perda pelos \textit{logits} e atualização BFGS \textit{in-place}.}]
+# loss_grad: BCE e CCE numericamente estaveis a partir de logits
+if task == "binary":
+    per_sample = np.maximum(logits, 0.0) - logits * Y + np.log1p(np.exp(-np.abs(logits)))
+else:
+    z_max = np.max(logits, axis=1, keepdims=True)
+    lse = z_max + np.log(np.sum(np.exp(logits - z_max), axis=1, keepdims=True))
+    per_sample = -np.sum(Y * (logits - lse), axis=1, keepdims=True)
+delta = (w * (probs - Y)) / N  # gradiente exato na camada de saida
+# _bfgs_update_inplace: atualizacao rank-2 sem matrizes temporarias P x P
+np.add(H, c_ss * np.multiply.outer(s, s), out=H)
+np.subtract(H, rho * np.multiply.outer(Hy, s), out=H)
+np.subtract(H, rho * np.multiply.outer(s, Hy), out=H)
+\end{lstlisting}
 
 \subsection{Ajuste de Hiperparâmetros}
 \label{subsec:tuning}
@@ -353,14 +396,14 @@ O critério de seleção adotado foi a \textbf{mediana da entropia cruzada míni
  & \multirow{2}{*}{C (\textit{Deep})} & Mini-batch GD & $4{,}642 \times 10^{-2}$ & $0{,}3180$ \\
  & & Adam & $2{,}154 \times 10^{-3}$ & $0{,}3214$ \\
 \midrule
-\multirow{6}{*}{\textbf{CTG}} & \multirow{2}{*}{A (\textit{Reference})} & Mini-batch GD & $2{,}154 \times 10^{-1}$ & $0{,}1860$ \\
- & & Adam & $2{,}154 \times 10^{-3}$ & $0{,}2108$ \\
+\multirow{6}{*}{\textbf{CTG}} & \multirow{2}{*}{A (\textit{Reference})} & Mini-batch GD & $2{,}154 \times 10^{-1}$ & $0{,}1746$ \\
+ & & Adam & $2{,}154 \times 10^{-3}$ & $0{,}2114$ \\
 \cmidrule(lr){2-5}
- & \multirow{2}{*}{B (\textit{Wide})} & Mini-batch GD & $4{,}642 \times 10^{-2}$ & $0{,}1828$ \\
- & & Adam & $4{,}642 \times 10^{-4}$ & $0{,}2521$ \\
+ & \multirow{2}{*}{B (\textit{Wide})} & Mini-batch GD & $2{,}154 \times 10^{-1}$ & $0{,}1719$ \\
+ & & Adam & $4{,}642 \times 10^{-4}$ & $0{,}2487$ \\
 \cmidrule(lr){2-5}
- & \multirow{2}{*}{C (\textit{Deep})} & Mini-batch GD & $4{,}642 \times 10^{-2}$ & $0{,}1860$ \\
- & & Adam & $2{,}154 \times 10^{-3}$ & $0{,}2108$ \\
+ & \multirow{2}{*}{C (\textit{Deep})} & Mini-batch GD & $4{,}642 \times 10^{-2}$ & $0{,}1948$ \\
+ & & Adam & $2{,}154 \times 10^{-3}$ & $0{,}2158$ \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -394,12 +437,12 @@ A avaliação experimental final abrangeu todas as $18$ combinações ($2$ conju
 \subsubsection{Protocolo de Registo e Prevenção de Data Leakage}
 Ao longo de cada execução, registaram-se época a época a perda de treino, a perda de validação (entropia cruzada) e a \textit{macro}-F1 de validação, além do número acumulado de avaliações completas de gradiente, tempo de execução e indicadores de estabilidade numérica (\texttt{diverged = False} em todas as $540$ execuções totais). O modelo final de cada repetição foi selecionado exclusivamente pelo mínimo da perda de validação, sem qualquer acesso ao conjunto de teste durante o treino, ajuste de hiperparâmetros ou seleção de épocas.
 
-No problema binário (\textit{Bank Marketing}), além da avaliação com o limiar padrão $\tau = 0{,}5$, determinou-se para cada modelo um limiar ótimo $\tau^*$ exclusivamente sobre as probabilidades do conjunto de validação, maximizando o F1 da classe positiva (\texttt{yes}). Apenas após fixar os pesos e os limiares é que o conjunto de teste foi avaliado uma única vez. Adicionalmente, validou-se a otimização de classificadores lineares através de validação cruzada estratificada de $5$ partições (\textit{Stratified 5-Fold CV}, \texttt{stratified\_kfold\_cv\_logistic}) implementada de raiz, identificando $\eta = 0{,}1$ como taxa ótima tanto no \textit{Bank} como no \textit{CTG}.
+No problema binário (\textit{Bank Marketing}), além da avaliação com o limiar padrão $\tau = 0{,}5$, determinou-se para cada modelo um limiar ótimo $\tau^*$ exclusivamente sobre as probabilidades do conjunto de validação, maximizando o F1 da classe positiva (\texttt{yes}). Apenas após fixar os pesos e os limiares é que o conjunto de teste foi avaliado uma única vez. Adicionalmente, implementou-se de raiz validação cruzada estratificada de $5$ partições (\textit{Stratified 5-Fold CV}, \texttt{stratified\_kfold\_cv\_logistic}) sobre o conjunto de treino para validar a seleção da taxa de aprendizagem de classificadores lineares próprios ($\eta = 0{,}1$ tanto no \textit{Bank} como no \textit{CTG}), mantendo as redes neuronais avaliadas sobre a partição estratificada fixa $70/15/15$ do Step~4 e utilizando a implementação de \texttt{LogisticRegression} do \texttt{scikit-learn} apenas como referência externa no Step~9 sobre essa mesma partição.
 
 \subsubsection{Síntese dos Resultados e Efeito da Variável \texttt{duration}}
 As métricas detalhadas das $18$ combinações são analisadas na Secção~\ref{sec:results}, destacando-se desde já dois comportamentos estruturais:
 \begin{itemize}
-    \item \textbf{Convergência e Estabilidade:} Nenhuma das $540$ execuções divergiu. No \textit{Bank Marketing} ($d = 48$), o BFGS alcançou a maior \textit{macro}-F1 média com limiar padrão em todas as arquiteturas (atingindo $0{,}6130 \pm 0{,}0130$ na Arquitetura~B), embora o custo quadrático da atualização da inversa da Hessiana ($P = 5\,001$) tenha elevado o tempo médio de treino para $67{,}04$~s na Arquitetura~B (contra $0{,}71$~s na Arquitetura~A). Em contraste, no \textit{Cardiotocography} ($K = 3$), o \textit{Mini-batch GD} obteve o melhor desempenho global nas três arquiteturas, atingindo $92{,}02\% \pm 0{,}63\%$ de exatidão e $0{,}8448 \pm 0{,}0158$ de \textit{macro}-F1 na Arquitetura~B em apenas $2{,}50$~s por execução.
+    \item \textbf{Convergência e Estabilidade:} Nenhuma das $540$ execuções divergiu. No \textit{Bank Marketing} ($d = 48$), o BFGS alcançou a maior \textit{macro}-F1 média com limiar padrão em todas as arquiteturas (atingindo $0{,}6130 \pm 0{,}0130$ na Arquitetura~B), embora o custo quadrático da atualização da inversa da Hessiana ($P = 5\,001$) tenha elevado o tempo médio de treino para $196{,}98$~s na Arquitetura~B (contra $1{,}79$~s na Arquitetura~A). Em contraste, no \textit{Cardiotocography} ($K = 3$), o \textit{Mini-batch GD} obteve o melhor desempenho global nas Arquiteturas~A e~B (na Arq~C o Adam ficou ligeiramente acima: $0{,}9138$ vs.\ $0{,}9124$ de exatidão e $0{,}8277$ vs.\ $0{,}8260$ de \textit{macro}-F1), atingindo $93{,}08\% \pm 0{,}91\%$ de exatidão e $0{,}8645 \pm 0{,}0201$ de \textit{macro}-F1 na Arquitetura~B em apenas $3{,}39$~s por execução.
     \item \textbf{Impacto da inclusão de \texttt{duration} (Estudo Adicional do Step~3):} Repetindo as $30$ execuções na Arquitetura~A com Adam incluindo $\ln(1 + \texttt{duration})$ ($d = 49$), a \textit{macro}-F1 no teste saltou de $0{,}5868 \pm 0{,}0147$ para $0{,}6958 \pm 0{,}0185$ ($+0{,}1090$), com ROC-AUC de $0{,}8965 \pm 0{,}0041$ e \textit{Average Precision} de $0{,}4987 \pm 0{,}0152$. Este salto confirma o forte poder discriminativo \textit{post-hoc} da duração da chamada e valida a decisão metodológica de a excluir no modelo preditivo realista pré-contacto~\cite{b3}.
 \end{itemize}
 
@@ -419,49 +462,49 @@ Cada observação de treino pertencente à classe $c$ foi ponderada na função 
 
 No problema binário, avaliou-se ainda o efeito da seleção do limiar de decisão $\tau^*$ exclusivamente no conjunto de validação (maximizando o F1 da classe positiva \texttt{yes}), tanto para os modelos treinados sem pesos como para os modelos treinados com perda ponderada.
 
-\begin{table}[htbp]
+\begin{table*}[htbp]
 \centering
 \fontsize{7pt}{8pt}\selectfont
-\caption{Comparação entre treino sem pesos e com perda ponderada ($w_c$) e otimização de limiar ($\tau^*$) utilizando Adam ($30$ runs).}
+\caption{Comparação entre treino sem pesos e com perda ponderada ($w_c$), limiar ($\tau^*$) e \textit{Precision}/\textit{Recall} das classes minoritárias utilizando Adam ($30$ runs).}
 \label{tab:imbalance_study}
-\setlength{\tabcolsep}{2.8pt}
-\begin{tabular}{llrrrr}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llrrrrrrr}
 \toprule
-\textbf{Dataset / Arq} & \textbf{Regime ($\tau$)} & \textbf{Acc} & \textbf{Bal.\ Acc} & \textbf{Macro-F1} & \textbf{$\bar{\tau}^*$} \\
+\textbf{Dataset / Arq} & \textbf{Regime ($\tau$)} & \textbf{Acc} & \textbf{Bal.\ Acc} & \textbf{Macro-F1} & \textbf{P(yes) / P(Susp)} & \textbf{R(yes) / R(Susp)} & \textbf{P(Path) / R(Path)} & \textbf{$\bar{\tau}^*$} \\
 \midrule
-\multirow{4}{*}{\textbf{Bank - Arq A}} & Sem pesos ($0{,}50$) & $0{,}8909$ & $0{,}5660$ & $0{,}5868$ & $0{,}500$ \\
- & Com pesos ($0{,}50$) & $0{,}7892$ & $\mathbf{0{,}6461}$ & $0{,}6047$ & $0{,}500$ \\
- & Sem pesos ($\tau^*$ val) & $0{,}8726$ & $0{,}6427$ & $\mathbf{0{,}6560}$ & $0{,}247$ \\
- & Com pesos ($\tau^*$ val) & $0{,}8380$ & $0{,}6320$ & $0{,}6251$ & $0{,}637$ \\
+\multirow{4}{*}{\textbf{Bank - Arq A}} & Sem pesos ($0{,}50$) & $0{,}8909$ & $0{,}5660$ & $0{,}5868$ & $0{,}6172$ & $0{,}1440$ & - & $0{,}500$ \\
+ & Com pesos ($0{,}50$) & $0{,}7892$ & $\mathbf{0{,}6461}$ & $0{,}6047$ & $0{,}2641$ & $\mathbf{0{,}4603}$ & - & $0{,}500$ \\
+ & Sem pesos ($\tau^*$ val) & $0{,}8726$ & $0{,}6427$ & $\mathbf{0{,}6560}$ & $0{,}4516$ & $0{,}3440$ & - & $0{,}247$ \\
+ & Com pesos ($\tau^*$ val) & $0{,}8380$ & $0{,}6320$ & $0{,}6251$ & $0{,}3441$ & $0{,}3645$ & - & $0{,}637$ \\
 \midrule
-\multirow{4}{*}{\textbf{Bank - Arq B}} & Sem pesos ($0{,}50$) & $0{,}8928$ & $0{,}5669$ & $0{,}5885$ & $0{,}500$ \\
- & Com pesos ($0{,}50$) & $0{,}8325$ & $0{,}6444$ & $0{,}6289$ & $0{,}500$ \\
- & Sem pesos ($\tau^*$ val) & $0{,}8768$ & $0{,}6441$ & $\mathbf{0{,}6602}$ & $0{,}236$ \\
- & Com pesos ($\tau^*$ val) & $0{,}8206$ & $\mathbf{0{,}6460}$ & $0{,}6232$ & $0{,}473$ \\
+\multirow{4}{*}{\textbf{Bank - Arq B}} & Sem pesos ($0{,}50$) & $0{,}8928$ & $0{,}5669$ & $0{,}5885$ & $0{,}6619$ & $0{,}1436$ & - & $0{,}500$ \\
+ & Com pesos ($0{,}50$) & $0{,}8325$ & $0{,}6444$ & $0{,}6289$ & $0{,}3196$ & $0{,}4000$ & - & $0{,}500$ \\
+ & Sem pesos ($\tau^*$ val) & $0{,}8768$ & $0{,}6441$ & $\mathbf{0{,}6602}$ & $0{,}4688$ & $0{,}3419$ & - & $0{,}236$ \\
+ & Com pesos ($\tau^*$ val) & $0{,}8206$ & $\mathbf{0{,}6460}$ & $0{,}6232$ & $0{,}3137$ & $\mathbf{0{,}4192}$ & - & $0{,}473$ \\
 \midrule
-\multirow{4}{*}{\textbf{Bank - Arq C}} & Sem pesos ($0{,}50$) & $0{,}8901$ & $0{,}5574$ & $0{,}5732$ & $0{,}500$ \\
- & Com pesos ($0{,}50$) & $0{,}7956$ & $\mathbf{0{,}6434}$ & $0{,}6072$ & $0{,}500$ \\
- & Sem pesos ($\tau^*$ val) & $0{,}8723$ & $0{,}6271$ & $\mathbf{0{,}6431}$ & $0{,}235$ \\
- & Com pesos ($\tau^*$ val) & $0{,}8542$ & $0{,}6265$ & $0{,}6300$ & $0{,}695$ \\
+\multirow{4}{*}{\textbf{Bank - Arq C}} & Sem pesos ($0{,}50$) & $0{,}8901$ & $0{,}5574$ & $0{,}5732$ & $0{,}6171$ & $0{,}1252$ & - & $0{,}500$ \\
+ & Com pesos ($0{,}50$) & $0{,}7956$ & $\mathbf{0{,}6434}$ & $0{,}6072$ & $0{,}2732$ & $\mathbf{0{,}4457}$ & - & $0{,}500$ \\
+ & Sem pesos ($\tau^*$ val) & $0{,}8723$ & $0{,}6271$ & $\mathbf{0{,}6431}$ & $0{,}4332$ & $0{,}3085$ & - & $0{,}235$ \\
+ & Com pesos ($\tau^*$ val) & $0{,}8542$ & $0{,}6265$ & $0{,}6300$ & $0{,}3673$ & $0{,}3308$ & - & $0{,}695$ \\
 \midrule
-\multirow{2}{*}{\textbf{CTG - Arq A}} & Sem pesos & $0{,}9162$ & $0{,}8232$ & $0{,}8310$ & - \\
- & Com pesos ($w_c$) & $\mathbf{0{,}9163}$ & $\mathbf{0{,}8899}$ & $\mathbf{0{,}8470}$ & - \\
+\multirow{2}{*}{\textbf{CTG - Arq A}} & Sem pesos & $\mathbf{0{,}9161}$ & $0{,}8274$ & $0{,}8325$ & $\mathbf{0{,}7437}$ & $0{,}6963$ & $\mathbf{0{,}8179}$ / $0{,}8198$ & - \\
+ & Com pesos ($w_c$) & $0{,}9090$ & $\mathbf{0{,}8823}$ & $\mathbf{0{,}8362}$ & $0{,}6814$ & $\mathbf{0{,}8370}$ & $0{,}7362$ / $\mathbf{0{,}8852}$ & - \\
 \midrule
-\multirow{2}{*}{\textbf{CTG - Arq B}} & Sem pesos & $0{,}9030$ & $0{,}8033$ & $0{,}8073$ & - \\
- & Com pesos ($w_c$) & $\mathbf{0{,}9156}$ & $\mathbf{0{,}8971}$ & $\mathbf{0{,}8458}$ & - \\
+\multirow{2}{*}{\textbf{CTG - Arq B}} & Sem pesos & $0{,}9087$ & $0{,}8114$ & $0{,}8166$ & $\mathbf{0{,}7335}$ & $0{,}6652$ & $\mathbf{0{,}7863}$ / $0{,}8049$ & - \\
+ & Com pesos ($w_c$) & $\mathbf{0{,}9168}$ & $\mathbf{0{,}8991}$ & $\mathbf{0{,}8492}$ & $0{,}7063$ & $\mathbf{0{,}8704}$ & $0{,}7353$ / $\mathbf{0{,}9000}$ & - \\
 \midrule
-\multirow{2}{*}{\textbf{CTG - Arq C}} & Sem pesos & $0{,}9151$ & $0{,}8247$ & $0{,}8327$ & - \\
- & Com pesos ($w_c$) & $\mathbf{0{,}9159}$ & $\mathbf{0{,}8808}$ & $\mathbf{0{,}8503}$ & - \\
+\multirow{2}{*}{\textbf{CTG - Arq C}} & Sem pesos & $\mathbf{0{,}9138}$ & $0{,}8172$ & $0{,}8277$ & $\mathbf{0{,}7367}$ & $0{,}6770$ & $\mathbf{0{,}8414}$ / $0{,}8062$ & - \\
+ & Com pesos ($w_c$) & $0{,}9028$ & $\mathbf{0{,}8636}$ & $\mathbf{0{,}8287}$ & $0{,}6536$ & $\mathbf{0{,}8296}$ & $0{,}7799$ / $\mathbf{0{,}8383}$ & - \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}
 
 \subsubsection{Análise dos Resultados e \textit{Trade-offs}}
 Os resultados sintetizados na Tabela~\ref{tab:imbalance_study} e ilustrados nas Figuras~\ref{fig:imbalance_bank} e~\ref{fig:imbalance_ctg} revelam dinâmicas distintas entre o problema binário ruidoso e o problema multiclasse estruturado:
 
 \begin{enumerate}
-    \item \textbf{Bank Marketing (Pós-processamento de limiar vs.\ reponderação na perda):} Com o limiar padrão $\tau = 0{,}5$, o treino sem pesos favorece fortemente a classe maioritária (\texttt{no}), produzindo elevada exatidão global ($89{,}01\%$-$89{,}28\%$) mas baixa \textit{balanced accuracy} ($0{,}5574$-$0{,}5669$) e \textit{macro}-F1 ($0{,}5732$-$0{,}5885$). A introdução de pesos $w_c$ na função de custo com $\tau = 0{,}5$ eleva substancialmente a sensibilidade à classe minoritária \texttt{yes}, fazendo subir a \textit{balanced accuracy} para $0{,}6434$-$0{,}6461$ ($+0{,}078$ a $+0{,}086$) e a \textit{macro}-F1 para $0{,}6047$-$0{,}6289$, à custa de uma maior taxa de falsos positivos que reduz a exatidão global para $78{,}92\%$-$83{,}25\%$. Contudo, a estratégia mais eficaz neste conjunto de dados consiste em \textbf{treinar sem pesos (preservando probabilidades bem calibradas) e ajustar o limiar de decisão na validação} ($\bar{\tau}^* \approx 0{,}235$-$0{,}247$): esta combinação atinge os valores mais elevados de \textit{macro}-F1 em todas as arquiteturas ($0{,}6560$ na Arq~A, $0{,}6602$ na Arq~B e $0{,}6431$ na Arq~C), mantendo a exatidão acima de $87{,}2\%$. Quando ambos os mecanismos são combinados, o limiar ótimo desloca-se para cima ($\bar{\tau}^* \approx 0{,}473$-$0{,}695$) para compensar o deslocamento prévio das probabilidades induzido pelos pesos, resultando num desempenho intermédio.
-    \item \textbf{Cardiotocography (Ganho uniforme sem penalização na exatidão):} Ao contrário do \textit{Bank}, a aplicação de pesos de classe $w_c$ no \textit{CTG} produz melhorias simultâneas em todas as métricas e arquiteturas. A \textit{balanced accuracy} aumenta entre $+0{,}056$ e $+0{,}094$ (atingindo $0{,}8971$ na Arq~B), e a \textit{macro}-F1 sobe para $0{,}8470$ (Arq~A), $0{,}8458$ (Arq~B) e $0{,}8503$ (Arq~C), impulsionada pelo aumento acentuado da sensibilidade nas classes minoritárias \textit{Suspect} e \textit{Pathologic} sem degradar a exatidão global (que inclusive sobe ligeiramente para $91{,}56\%$-$91{,}63\%$).
+    \item \textbf{Bank Marketing (Pós-processamento de limiar vs.\ reponderação na perda):} Com o limiar padrão $\tau = 0{,}5$, o treino sem pesos favorece fortemente a classe maioritária (\texttt{no}), produzindo elevada precisão na classe positiva ($0{,}6171$-$0{,}6619$) mas baixa sensibilidade ($0{,}1252$-$0{,}1440$) e \textit{macro}-F1 reduzida ($0{,}5732$-$0{,}5885$). A introdução de pesos $w_c$ na função de custo com $\tau = 0{,}5$ triplica a sensibilidade da classe \texttt{yes} ($0{,}4000$-$0{,}4603$), elevando a \textit{balanced accuracy} para $0{,}6434$-$0{,}6461$, à custa de uma queda de precisão ($0{,}2641$-$0{,}3196$) e de exatidão global ($78{,}92\%$-$83{,}25\%$). Contudo, \textbf{treinar sem pesos e ajustar o limiar na validação} ($\bar{\tau}^* \approx 0{,}235$-$0{,}247$) alcança a maior \textit{macro}-F1 em todas as arquiteturas ($0{,}6560$ na Arq~A, $0{,}6602$ na Arq~B e $0{,}6431$ na Arq~C), equilibrando precisão ($0{,}4332$-$0{,}4688$) e sensibilidade ($0{,}3085$-$0{,}3440$) com exatidão acima de $87{,}2\%$.
+    \item \textbf{Cardiotocography (Ganho expressivo nas classes minoritárias):} A aplicação de pesos $w_c$ no \textit{CTG} eleva acentuadamente a sensibilidade das duas classes minoritárias: na Arquitetura~B, o \textit{recall} de \textit{Suspect} sobe de $0{,}6652$ para $0{,}8704$ ($+20{,}5$ p.p.) e o de \textit{Pathologic} de $0{,}8049$ para $0{,}9000$ ($+9{,}5$ p.p.), com apenas uma ligeira descida na precisão ($0{,}7335 \rightarrow 0{,}7063$ em \textit{Suspect}; $0{,}7863 \rightarrow 0{,}7353$ em \textit{Pathologic}). Como resultado, a \textit{balanced accuracy} atinge $0{,}8991$, a \textit{macro}-F1 sobe para $0{,}8492$ e a exatidão global aumenta de $90{,}87\%$ para $91{,}68\%$.
 \end{enumerate}
 
 \begin{figure*}[htbp]
@@ -491,7 +534,7 @@ Nesta secção apresentam-se e discutem-se os resultados quantitativos obtidos n
 Para estabelecer patamares inferiores e lineares de comparação sobre exatamente as mesmas partições de treino e teste, avaliaram-se dois classificadores de referência (Tabela~\ref{tab:baselines}):
 \begin{enumerate}
     \item \textbf{Classificador da Classe Maioritária (\textit{Majority-Class}):} Prevê sistematicamente a classe mais frequente no treino (\texttt{no} no \textit{Bank} e \textit{Normal} no \textit{CTG}). Embora atinja $88{,}50\%$ e $77{,}57\%$ de exatidão aparente devido ao desequilíbrio de classes, exibe \textit{balanced accuracy} trivial ($0{,}5000$ e $0{,}3333$) e \textit{macro}-F1 reduzida ($0{,}4695$ e $0{,}2912$).
-    \item \textbf{Regressão Logística (Binária / Multinomial):} Constitui o limite de decisão linear. No \textit{Bank Marketing} ($d = 48$), atinge $89{,}38\%$ de exatidão, $0{,}6113$ de \textit{macro}-F1, ROC-AUC de $0{,}7048$ e \textit{Average Precision} de $0{,}3290$. No \textit{Cardiotocography} ($K = 3$), obtém $89{,}72\%$ de exatidão, $0{,}7916$ de \textit{macro}-F1 e ROC-AUC de $0{,}9738$.
+    \item \textbf{Regressão Logística (Binária / Multinomial):} Constitui o limite de decisão linear. No \textit{Bank Marketing} ($d = 48$), atinge $89{,}38\%$ de exatidão, $0{,}6113$ de \textit{macro}-F1, ROC-AUC de $0{,}7048$ e \textit{Average Precision} de $0{,}3290$. No \textit{Cardiotocography} ($K = 3$), obtém $90{,}97\%$ de exatidão, $0{,}8102$ de \textit{balanced accuracy}, $0{,}8142$ de \textit{macro}-F1 e ROC-AUC (OvR) de $0{,}9723$.
 \end{enumerate}
 
 \begin{table}[htbp]
@@ -508,7 +551,7 @@ Para estabelecer patamares inferiores e lineares de comparação sobre exatament
  & Logistic Regression & $0{,}8938$ & $0{,}5831$ & $0{,}6113$ & $0{,}7048$ \\
 \midrule
 \multirow{2}{*}{\textbf{CTG}} & Majority Class & $0{,}7757$ & $0{,}3333$ & $0{,}2912$ & $0{,}5000$ \\
- & Logistic Regression & $0{,}8972$ & $0{,}7916$ & $0{,}7916$ & $0{,}9738$ \\
+ & Logistic Regression & $0{,}9097$ & $0{,}8102$ & $0{,}8142$ & $0{,}9723$ \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -527,17 +570,17 @@ As Tabelas~\ref{tab:bank_summary1} e~\ref{tab:bank_summary2} sintetizam o desemp
 \toprule
 \textbf{Arq} & \textbf{Otimizador} & \textbf{Accuracy (M $\pm$ Std)} & \textbf{Macro-F1 (M $\pm$ Std)} & \textbf{Mediana F1} & \textbf{Melhor F1} & \textbf{Pior F1} & \textbf{Tempo (s)} \\
 \midrule
-\multirow{3}{*}{\textbf{A}} & Mini-batch GD & $0{,}8905 \pm 0{,}0046$ & $0{,}5752 \pm 0{,}0202$ & $0{,}5778$ & $0{,}6058$ & $0{,}5139$ & $1{,}67$ \\
- & BFGS & $0{,}8911 \pm 0{,}0040$ & $0{,}5938 \pm 0{,}0187$ & $0{,}5930$ & $0{,}6438$ & $0{,}5555$ & $\mathbf{0{,}71}$ \\
- & Adam & $0{,}8909 \pm 0{,}0036$ & $0{,}5868 \pm 0{,}0147$ & $0{,}5860$ & $0{,}6132$ & $0{,}5569$ & $1{,}93$ \\
+\multirow{3}{*}{\textbf{A}} & Mini-batch GD & $0{,}8905 \pm 0{,}0046$ & $0{,}5752 \pm 0{,}0202$ & $0{,}5778$ & $0{,}6058$ & $0{,}5139$ & $3{,}02$ \\
+ & BFGS & $0{,}8911 \pm 0{,}0040$ & $0{,}5938 \pm 0{,}0187$ & $0{,}5930$ & $0{,}6438$ & $0{,}5555$ & $\mathbf{1{,}79}$ \\
+ & Adam & $0{,}8909 \pm 0{,}0036$ & $0{,}5868 \pm 0{,}0147$ & $0{,}5860$ & $0{,}6132$ & $0{,}5569$ & $3{,}83$ \\
 \midrule
-\multirow{3}{*}{\textbf{B}} & Mini-batch GD & $0{,}8914 \pm 0{,}0025$ & $0{,}5754 \pm 0{,}0188$ & $0{,}5708$ & $0{,}6113$ & $0{,}5293$ & $3{,}79$ \\
- & BFGS & $\mathbf{0{,}8939 \pm 0{,}0016}$ & $\mathbf{0{,}6130 \pm 0{,}0130}$ & $\mathbf{0{,}6174}$ & $0{,}6290$ & $\mathbf{0{,}5868}$ & $67{,}04$ \\
- & Adam & $0{,}8928 \pm 0{,}0025$ & $0{,}5885 \pm 0{,}0159$ & $0{,}5877$ & $0{,}6150$ & $0{,}5478$ & $4{,}98$ \\
+\multirow{3}{*}{\textbf{B}} & Mini-batch GD & $0{,}8914 \pm 0{,}0025$ & $0{,}5754 \pm 0{,}0188$ & $0{,}5708$ & $0{,}6113$ & $0{,}5293$ & $6{,}73$ \\
+ & BFGS & $\mathbf{0{,}8939 \pm 0{,}0016}$ & $\mathbf{0{,}6130 \pm 0{,}0130}$ & $\mathbf{0{,}6174}$ & $0{,}6290$ & $\mathbf{0{,}5868}$ & $196{,}98$ \\
+ & Adam & $0{,}8928 \pm 0{,}0025$ & $0{,}5885 \pm 0{,}0159$ & $0{,}5877$ & $0{,}6150$ & $0{,}5478$ & $9{,}23$ \\
 \midrule
-\multirow{3}{*}{\textbf{C}} & Mini-batch GD & $0{,}8912 \pm 0{,}0031$ & $0{,}5803 \pm 0{,}0267$ & $0{,}5778$ & $\mathbf{0{,}6499}$ & $0{,}5304$ & $6{,}49$ \\
- & BFGS & $0{,}8896 \pm 0{,}0041$ & $0{,}6077 \pm 0{,}0299$ & $0{,}6103$ & $0{,}6398$ & $0{,}4695$ & $6{,}30$ \\
- & Adam & $0{,}8901 \pm 0{,}0035$ & $0{,}5732 \pm 0{,}0256$ & $0{,}5771$ & $0{,}6150$ & $0{,}4938$ & $7{,}07$ \\
+\multirow{3}{*}{\textbf{C}} & Mini-batch GD & $0{,}8912 \pm 0{,}0031$ & $0{,}5803 \pm 0{,}0267$ & $0{,}5778$ & $\mathbf{0{,}6499}$ & $0{,}5304$ & $14{,}03$ \\
+ & BFGS & $0{,}8898 \pm 0{,}0040$ & $0{,}6122 \pm 0{,}0153$ & $0{,}6103$ & $0{,}6398$ & $0{,}5755$ & $10{,}77$ \\
+ & Adam & $0{,}8901 \pm 0{,}0035$ & $0{,}5732 \pm 0{,}0256$ & $0{,}5771$ & $0{,}6150$ & $0{,}4938$ & $14{,}82$ \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -556,11 +599,11 @@ As Tabelas~\ref{tab:bank_summary1} e~\ref{tab:bank_summary2} sintetizam o desemp
  & Adam & $0{,}5660 \pm 0{,}0099$ & $0{,}3169 \pm 0{,}0048$ & $0{,}7218 \pm 0{,}0099$ & $0{,}3480 \pm 0{,}0107$ & $0{,}3833 \pm 0{,}0204$ \\
 \midrule
 \multirow{3}{*}{\textbf{B}} & Mini-batch GD & $0{,}5583 \pm 0{,}0122$ & $\mathbf{0{,}3133 \pm 0{,}0020}$ & $\mathbf{0{,}7338 \pm 0{,}0090}$ & $\mathbf{0{,}3613 \pm 0{,}0105}$ & $0{,}3829 \pm 0{,}0247$ \\
- & BFGS & $\mathbf{0{,}5846 \pm 0{,}0096}$ & $0{,}3171 \pm 0{,}0019$ & $0{,}7192 \pm 0{,}0064$ & $0{,}3514 \pm 0{,}0078$ & $0{,}3725 \pm 0{,}0270$ \\
+ & BFGS & $0{,}5846 \pm 0{,}0096$ & $0{,}3171 \pm 0{,}0019$ & $0{,}7192 \pm 0{,}0064$ & $0{,}3514 \pm 0{,}0078$ & $0{,}3725 \pm 0{,}0270$ \\
  & Adam & $0{,}5669 \pm 0{,}0107$ & $0{,}3149 \pm 0{,}0025$ & $0{,}7262 \pm 0{,}0093$ & $0{,}3576 \pm 0{,}0082$ & $\mathbf{0{,}3891 \pm 0{,}0234}$ \\
 \midrule
 \multirow{3}{*}{\textbf{C}} & Mini-batch GD & $0{,}5623 \pm 0{,}0186$ & $0{,}3160 \pm 0{,}0047$ & $0{,}7187 \pm 0{,}0156$ & $0{,}3467 \pm 0{,}0191$ & $0{,}3620 \pm 0{,}0312$ \\
- & BFGS & $0{,}5831 \pm 0{,}0196$ & $0{,}3224 \pm 0{,}0087$ & $0{,}7056 \pm 0{,}0290$ & $0{,}3305 \pm 0{,}0391$ & $0{,}3421 \pm 0{,}0486$ \\
+ & BFGS & $\mathbf{0{,}5858 \pm 0{,}0122}$ & $0{,}3212 \pm 0{,}0059$ & $0{,}7106 \pm 0{,}0132$ & $0{,}3365 \pm 0{,}0204$ & $0{,}3467 \pm 0{,}0408$ \\
  & Adam & $0{,}5574 \pm 0{,}0163$ & $0{,}3182 \pm 0{,}0045$ & $0{,}7112 \pm 0{,}0121$ & $0{,}3408 \pm 0{,}0185$ & $0{,}3571 \pm 0{,}0249$ \\
 \bottomrule
 \end{tabular}
@@ -569,14 +612,14 @@ As Tabelas~\ref{tab:bank_summary1} e~\ref{tab:bank_summary2} sintetizam o desemp
 A análise conjunta das tabelas e das Figuras~\ref{fig:prog_bank_ep}, \ref{fig:cm_bank}, \ref{fig:box_bank} e~\ref{fig:roc_pr_bank} permite extrair três conclusões principais:
 \begin{itemize}
     \item \textbf{Superação da Fronteira Linear:} Todas as redes neuronais superam a Regressão Logística em capacidade de ordenação probabilística~\cite{b11,b12}: a combinação \textbf{Arquitetura~B + Mini-batch GD} atinge a menor \textit{cross-entropy} no teste ($0{,}3133 \pm 0{,}0020$), o maior ROC-AUC ($0{,}7338 \pm 0{,}0090$, $+0{,}0290$ acima da Regressão Logística) e a maior \textit{Average Precision} ($0{,}3613 \pm 0{,}0105$, $+0{,}0323$ acima da referência linear).
-    \item \textbf{Compromisso Curvatura vs.\ Tempo no BFGS:} Com limiar fixo $\tau = 0{,}5$, o BFGS obtém a maior \textit{macro}-F1 média nas três arquiteturas ($0{,}6130 \pm 0{,}0130$ na Arq~B), demonstrando que a informação de segunda ordem ajuda a empurrar amostras positivas acima de $0{,}5$. Contudo, na Arquitetura~B ($P = 5\,001$ parâmetros), a atualização densa $P \times P$ da inversa da Hessiana~\cite{b10} eleva o tempo médio de treino para $67{,}04$~s, cerca de $17{,}7\times$ mais lento do que o \textit{Mini-batch GD} ($3{,}79$~s) e $13{,}5\times$ mais lento do que o Adam ($4{,}98$~s), como ilustrado nas curvas de progresso em função do tempo (Figura~\ref{fig:prog_bank_time}).
-    \item \textbf{Variabilidade em Redes Profundas (Arq~C):} A Arquitetura~C ($10$ camadas escondidas) apresenta maior dispersão entre seeds (desvio-padrão de $0{,}0256$-$0{,}0299$ na \textit{macro}-F1, visível na amplitude interquartil da Figura~\ref{fig:box_bank}), refletindo a maior sensibilidade da otimização profunda em dados tabulares ruidosos~\cite{b8}.
+    \item \textbf{Compromisso Curvatura vs.\ Tempo no BFGS:} Com limiar fixo $\tau = 0{,}5$, o BFGS obtém a maior \textit{macro}-F1 média nas três arquiteturas ($0{,}6130 \pm 0{,}0130$ na Arq~B), demonstrando que a informação de segunda ordem ajuda a empurrar amostras positivas acima de $0{,}5$. Contudo, na Arquitetura~B ($P = 5\,001$ parâmetros), a atualização densa $P \times P$ da inversa da Hessiana~\cite{b10} eleva o tempo médio de treino para $196{,}98$~s, cerca de $29{,}3\times$ mais lento do que o \textit{Mini-batch GD} ($6{,}73$~s) e $21{,}3\times$ mais lento do que o Adam ($9{,}23$~s), como ilustrado nas curvas de progresso em função do tempo (Figura~\ref{fig:prog_bank_time}).
+    \item \textbf{Variabilidade em Redes Profundas (Arq~C):} A Arquitetura~C ($10$ camadas escondidas) apresenta maior dispersão entre seeds nos métodos de primeira ordem (desvio-padrão de $0{,}0256$-$0{,}0267$ na \textit{macro}-F1, visível na amplitude interquartil da Figura~\ref{fig:box_bank}), refletindo a maior sensibilidade da otimização profunda em dados tabulares ruidosos~\cite{b8}.
 \end{itemize}
 
 \subsection{Desempenho das Redes Neuronais: Cardiotocography}
 \label{subsec:results_ctg}
 
-No problema multiclasse \textit{Cardiotocography} ($K = 3$), as redes neuronais demonstram ganhos expressivos face à Regressão Logística multinomial ($0{,}7916$ de \textit{macro}-F1), conforme detalhado nas Tabelas~\ref{tab:ctg_summary1} e~\ref{tab:ctg_summary2}.
+No problema multiclasse \textit{Cardiotocography} ($K = 3$), as redes neuronais demonstram ganhos expressivos face à Regressão Logística multinomial ($0{,}8142$ de \textit{macro}-F1), conforme detalhado nas Tabelas~\ref{tab:ctg_summary1} e~\ref{tab:ctg_summary2}.
 
 \begin{table*}[htbp]
 \centering
@@ -587,17 +630,17 @@ No problema multiclasse \textit{Cardiotocography} ($K = 3$), as redes neuronais 
 \toprule
 \textbf{Arq} & \textbf{Otimizador} & \textbf{Accuracy (M $\pm$ Std)} & \textbf{Macro-F1 (M $\pm$ Std)} & \textbf{Mediana F1} & \textbf{Melhor F1} & \textbf{Pior F1} & \textbf{Tempo (s)} \\
 \midrule
-\multirow{3}{*}{\textbf{A}} & Mini-batch GD & $0{,}9174 \pm 0{,}0124$ & $0{,}8345 \pm 0{,}0266$ & $0{,}8318$ & $\mathbf{0{,}8992}$ & $0{,}7894$ & $1{,}19$ \\
- & BFGS & $0{,}9057 \pm 0{,}0124$ & $0{,}8124 \pm 0{,}0223$ & $0{,}8147$ & $0{,}8501$ & $0{,}7750$ & $\mathbf{0{,}43}$ \\
- & Adam & $0{,}9162 \pm 0{,}0096$ & $0{,}8310 \pm 0{,}0208$ & $0{,}8323$ & $0{,}8811$ & $0{,}7855$ & $1{,}34$ \\
+\multirow{3}{*}{\textbf{A}} & Mini-batch GD & $0{,}9177 \pm 0{,}0100$ & $0{,}8371 \pm 0{,}0217$ & $0{,}8342$ & $0{,}8727$ & $0{,}7768$ & $2{,}20$ \\
+ & BFGS & $0{,}9025 \pm 0{,}0117$ & $0{,}8052 \pm 0{,}0209$ & $0{,}8036$ & $0{,}8588$ & $0{,}7637$ & $\mathbf{0{,}72}$ \\
+ & Adam & $0{,}9161 \pm 0{,}0074$ & $0{,}8325 \pm 0{,}0146$ & $0{,}8309$ & $0{,}8674$ & $0{,}8062$ & $2{,}36$ \\
 \midrule
-\multirow{3}{*}{\textbf{B}} & Mini-batch GD & $\mathbf{0{,}9202 \pm 0{,}0063}$ & $\mathbf{0{,}8448 \pm 0{,}0158}$ & $\mathbf{0{,}8436}$ & $0{,}8743$ & $\mathbf{0{,}8093}$ & $2{,}50$ \\
- & BFGS & $0{,}9076 \pm 0{,}0083$ & $0{,}8111 \pm 0{,}0174$ & $0{,}8076$ & $0{,}8519$ & $0{,}7741$ & $16{,}64$ \\
- & Adam & $0{,}9030 \pm 0{,}0060$ & $0{,}8073 \pm 0{,}0127$ & $0{,}8049$ & $0{,}8360$ & $0{,}7856$ & $2{,}33$ \\
+\multirow{3}{*}{\textbf{B}} & Mini-batch GD & $\mathbf{0{,}9308 \pm 0{,}0091}$ & $\mathbf{0{,}8645 \pm 0{,}0201}$ & $\mathbf{0{,}8633}$ & $\mathbf{0{,}9069}$ & $\mathbf{0{,}8318}$ & $3{,}39$ \\
+ & BFGS & $0{,}9085 \pm 0{,}0050$ & $0{,}8125 \pm 0{,}0124$ & $0{,}8113$ & $0{,}8553$ & $0{,}7881$ & $42{,}99$ \\
+ & Adam & $0{,}9087 \pm 0{,}0070$ & $0{,}8166 \pm 0{,}0151$ & $0{,}8175$ & $0{,}8456$ & $0{,}7856$ & $3{,}81$ \\
 \midrule
-\multirow{3}{*}{\textbf{C}} & Mini-batch GD & $0{,}9178 \pm 0{,}0114$ & $0{,}8374 \pm 0{,}0241$ & $0{,}8366$ & $0{,}8919$ & $0{,}7860$ & $3{,}03$ \\
- & BFGS & $0{,}8947 \pm 0{,}0269$ & $0{,}7806 \pm 0{,}0978$ & $0{,}7909$ & $0{,}8703$ & $0{,}2912$ & $3{,}23$ \\
- & Adam & $0{,}9151 \pm 0{,}0128$ & $0{,}8327 \pm 0{,}0290$ & $0{,}8310$ & $0{,}8903$ & $0{,}7648$ & $3{,}14$ \\
+\multirow{3}{*}{\textbf{C}} & Mini-batch GD & $0{,}9124 \pm 0{,}0132$ & $0{,}8260 \pm 0{,}0282$ & $0{,}8284$ & $0{,}8872$ & $0{,}7640$ & $6{,}40$ \\
+ & BFGS & $0{,}9007 \pm 0{,}0149$ & $0{,}7964 \pm 0{,}0361$ & $0{,}8049$ & $0{,}8591$ & $0{,}7032$ & $6{,}04$ \\
+ & Adam & $0{,}9138 \pm 0{,}0147$ & $0{,}8277 \pm 0{,}0302$ & $0{,}8289$ & $0{,}8893$ & $0{,}7732$ & $7{,}21$ \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -605,31 +648,32 @@ No problema multiclasse \textit{Cardiotocography} ($K = 3$), as redes neuronais 
 \begin{table*}[htbp]
 \centering
 \fontsize{7pt}{8pt}\selectfont
-\caption{\textit{Cardiotocography} - Restantes métricas de teste (Média $\pm$ Std em $30$ runs): Balanced Accuracy, Micro-F1, Test Cross-Entropy, ROC-AUC e F1 da classe crítica \textit{Pathologic}.}
+\caption{\textit{Cardiotocography} - Restantes métricas de teste (Média em $30$ runs): Balanced Accuracy, Micro-F1, Test Cross-Entropy, ROC-AUC e F1 por classe (\textit{Normal}, \textit{Suspect}, \textit{Pathologic}).}
 \label{tab:ctg_summary2}
-\begin{tabular}{llrrrrr}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llrrrrrrr}
 \toprule
-\textbf{Arq} & \textbf{Otimizador} & \textbf{Bal.\ Accuracy} & \textbf{Micro-F1} & \textbf{Test Cross-Entropy} & \textbf{ROC-AUC (OvR)} & \textbf{$\text{F1}_{\text{Pathologic}}$} \\
+\textbf{Arq} & \textbf{Otimizador} & \textbf{Bal.\ Accuracy} & \textbf{Micro-F1} & \textbf{Test Cross-Entropy} & \textbf{ROC-AUC (OvR)} & \textbf{$\text{F1}_{\text{Norm}}$} & \textbf{$\text{F1}_{\text{Susp}}$} & \textbf{$\text{F1}_{\text{Path}}$} \\
 \midrule
-\multirow{3}{*}{\textbf{A}} & Mini-batch GD & $0{,}8266 \pm 0{,}0296$ & $0{,}9174 \pm 0{,}0124$ & $0{,}1878 \pm 0{,}0178$ & $0{,}9809 \pm 0{,}0032$ & $0{,}8265 \pm 0{,}0352$ \\
- & BFGS & $0{,}8064 \pm 0{,}0221$ & $0{,}9057 \pm 0{,}0124$ & $0{,}2028 \pm 0{,}0177$ & $0{,}9769 \pm 0{,}0043$ & $0{,}8040 \pm 0{,}0309$ \\
- & Adam & $0{,}8232 \pm 0{,}0220$ & $0{,}9162 \pm 0{,}0096$ & $0{,}1806 \pm 0{,}0122$ & $0{,}9816 \pm 0{,}0026$ & $0{,}8233 \pm 0{,}0345$ \\
+\multirow{3}{*}{\textbf{A}} & Mini-batch GD & $0{,}8277 \pm 0{,}0236$ & $0{,}9177 \pm 0{,}0100$ & $0{,}1981 \pm 0{,}0144$ & $0{,}9784 \pm 0{,}0029$ & $0{,}9607$ & $0{,}7224$ & $0{,}8282 \pm 0{,}0306$ \\
+ & BFGS & $0{,}8024 \pm 0{,}0232$ & $0{,}9025 \pm 0{,}0117$ & $0{,}2157 \pm 0{,}0139$ & $0{,}9745 \pm 0{,}0038$ & $0{,}9543$ & $0{,}6697$ & $0{,}7918 \pm 0{,}0297$ \\
+ & Adam & $0{,}8274 \pm 0{,}0157$ & $0{,}9161 \pm 0{,}0074$ & $0{,}1901 \pm 0{,}0086$ & $0{,}9797 \pm 0{,}0020$ & $0{,}9611$ & $0{,}7186$ & $0{,}8178 \pm 0{,}0256$ \\
 \midrule
-\multirow{3}{*}{\textbf{B}} & Mini-batch GD & $0{,}8344 \pm 0{,}0156$ & $\mathbf{0{,}9202 \pm 0{,}0063}$ & $\mathbf{0{,}1670 \pm 0{,}0064}$ & $\mathbf{0{,}9841 \pm 0{,}0014}$ & $\mathbf{0{,}8614 \pm 0{,}0248}$ \\
- & BFGS & $0{,}8047 \pm 0{,}0181$ & $0{,}9076 \pm 0{,}0083$ & $0{,}1933 \pm 0{,}0106$ & $0{,}9791 \pm 0{,}0027$ & $0{,}8075 \pm 0{,}0232$ \\
- & Adam & $0{,}8033 \pm 0{,}0135$ & $0{,}9030 \pm 0{,}0060$ & $0{,}1957 \pm 0{,}0082$ & $0{,}9781 \pm 0{,}0018$ & $0{,}7933 \pm 0{,}0176$ \\
+\multirow{3}{*}{\textbf{B}} & Mini-batch GD & $\mathbf{0{,}8544 \pm 0{,}0206}$ & $\mathbf{0{,}9308 \pm 0{,}0091}$ & $\mathbf{0{,}1794 \pm 0{,}0127}$ & $\mathbf{0{,}9839 \pm 0{,}0016}$ & $\mathbf{0{,}9668}$ & $\mathbf{0{,}7611}$ & $\mathbf{0{,}8656 \pm 0{,}0297}$ \\
+ & BFGS & $0{,}8062 \pm 0{,}0134$ & $0{,}9085 \pm 0{,}0050$ & $0{,}2050 \pm 0{,}0096$ & $0{,}9766 \pm 0{,}0024$ & $0{,}9588$ & $0{,}6794$ & $0{,}7994 \pm 0{,}0202$ \\
+ & Adam & $0{,}8114 \pm 0{,}0152$ & $0{,}9087 \pm 0{,}0070$ & $0{,}1982 \pm 0{,}0079$ & $0{,}9776 \pm 0{,}0015$ & $0{,}9572$ & $0{,}6974$ & $0{,}7953 \pm 0{,}0222$ \\
 \midrule
-\multirow{3}{*}{\textbf{C}} & Mini-batch GD & $\mathbf{0{,}8385 \pm 0{,}0279}$ & $0{,}9178 \pm 0{,}0114$ & $0{,}2043 \pm 0{,}0206$ & $0{,}9790 \pm 0{,}0041$ & $0{,}8230 \pm 0{,}0427$ \\
- & BFGS & $0{,}7768 \pm 0{,}0904$ & $0{,}8947 \pm 0{,}0269$ & $0{,}2523 \pm 0{,}0625$ & $0{,}9639 \pm 0{,}0226$ & $0{,}7542 \pm 0{,}1497$ \\
- & Adam & $0{,}8247 \pm 0{,}0376$ & $0{,}9151 \pm 0{,}0128$ & $0{,}2095 \pm 0{,}0249$ & $0{,}9786 \pm 0{,}0040$ & $0{,}8234 \pm 0{,}0451$ \\
+\multirow{3}{*}{\textbf{C}} & Mini-batch GD & $0{,}8223 \pm 0{,}0350$ & $0{,}9124 \pm 0{,}0132$ & $0{,}2166 \pm 0{,}0309$ & $0{,}9768 \pm 0{,}0047$ & $0{,}9594$ & $0{,}7135$ & $0{,}8049 \pm 0{,}0440$ \\
+ & BFGS & $0{,}7882 \pm 0{,}0388$ & $0{,}9007 \pm 0{,}0149$ & $0{,}2410 \pm 0{,}0279$ & $0{,}9693 \pm 0{,}0071$ & $0{,}9550$ & $0{,}6614$ & $0{,}7730 \pm 0{,}0549$ \\
+ & Adam & $0{,}8172 \pm 0{,}0367$ & $0{,}9138 \pm 0{,}0147$ & $0{,}2171 \pm 0{,}0200$ & $0{,}9769 \pm 0{,}0033$ & $0{,}9594$ & $0{,}7027$ & $0{,}8211 \pm 0{,}0424$ \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
 Observam-se três padrões consistentes nas Tabelas~\ref{tab:ctg_summary1} e~\ref{tab:ctg_summary2} e nas Figuras~\ref{fig:prog_ctg_ep}, \ref{fig:cm_ctg}, \ref{fig:box_ctg} e~\ref{fig:ctg_bars}:
 \begin{itemize}
-    \item \textbf{Superioridade do Mini-batch GD e da Arquitetura B (\textit{Wide}):} A combinação \textbf{Arquitetura~B + Mini-batch GD} lidera em quase todas as métricas: $92{,}02\% \pm 0{,}63\%$ de exatidão ($+2{,}30$ pontos percentuais acima da Regressão Logística), $0{,}8448 \pm 0{,}0158$ de \textit{macro}-F1 ($+0{,}0532$ acima da referência linear), menor \textit{cross-entropy} no teste ($0{,}1670$), ROC-AUC de $0{,}9841$ e F1 de $0{,}8614$ na classe clínica crítica \textit{Pathologic}.
-    \item \textbf{Sobreajuste do BFGS (\textit{Full-Batch}):} Como visível nas curvas de progresso (Figura~\ref{fig:prog_ctg_ep}), o BFGS reduz rapidamente a perda de treino para valores próximos de zero, mas começa a sobreajustar cedo na validação, resultando numa \textit{cross-entropy} de teste superior ($0{,}1933$-$0{,}2523$) e numa execução atípica na Arquitetura~C onde o modelo colapsou para a classe maioritária (\textit{pior} F1 $= 0{,}2912$, visível como \textit{outlier} inferior na Figura~\ref{fig:box_ctg}). O ruído estocástico dos \textit{mini-batches} ($B = 32$) no GD e no Adam atua como regularizador implícito eficaz neste conjunto de menor dimensão ($n_{\text{treino}} = 1\,487$).
+    \item \textbf{Superioridade do Mini-batch GD e da Arquitetura B (\textit{Wide}):} A combinação \textbf{Arquitetura~B + Mini-batch GD} lidera em todas as métricas: $93{,}08\% \pm 0{,}91\%$ de exatidão ($+2{,}11$ pontos percentuais acima da Regressão Logística), $0{,}8645 \pm 0{,}0201$ de \textit{macro}-F1 ($+0{,}0503$ acima da referência linear), menor \textit{cross-entropy} no teste ($0{,}1794$), ROC-AUC de $0{,}9839$ e F1 de $0{,}8656$ na classe clínica crítica \textit{Pathologic}.
+    \item \textbf{Sobreajuste do BFGS (\textit{Full-Batch}):} Como visível nas curvas de progresso (Figura~\ref{fig:prog_ctg_ep}), o BFGS reduz rapidamente a perda de treino para valores próximos de zero, mas começa a sobreajustar cedo na validação, resultando numa \textit{cross-entropy} de teste superior ($0{,}2050$-$0{,}2410$) e maior variabilidade na Arquitetura~C (\textit{pior} F1 $= 0{,}7032$, visível como \textit{outlier} inferior na Figura~\ref{fig:box_ctg}). O ruído estocástico dos \textit{mini-batches} ($B = 32$) no GD e no Adam atua como regularizador implícito eficaz neste conjunto de menor dimensão ($n_{\text{treino}} = 1\,487$).
     \item \textbf{Separação por Classe Clínico-Fetal:} As matrizes de confusão normalizadas (Figura~\ref{fig:cm_ctg}) e o gráfico de barras por classe (Figura~\ref{fig:ctg_bars}) mostram que a classe \textit{Normal} ultrapassa $96\%$ de sensibilidade, a classe \textit{Pathologic} atinge F1 superior a $0{,}86$, e a principal fonte de erro reside na sobreposição natural entre as classes adjacentes \textit{Suspect} e \textit{Normal}.
 \end{itemize}
 
@@ -711,9 +755,9 @@ Esta secção analisa criticamente os resultados experimentais obtidos nos Steps
 
 A comparação entre a arquitetura de referência (A, $1$ camada de $10$ neurónios), a rede larga (B, $1$ camada de $100$ neurónios) e a rede profunda (C, $10$ camadas de $10$ neurónios) revela que o aumento de largura traz ganhos consistentes em ambos os problemas~\cite{b6}, mas o seu retorno computacional depende criticamente do otimizador:
 \begin{itemize}
-    \item \textbf{Bank Marketing:} A Arquitetura~B supera a Arquitetura~A em todos os algoritmos, elevando o ROC-AUC médio de $0{,}7273$ para $0{,}7338$ com \textit{Mini-batch GD} e a \textit{macro}-F1 ($\tau = 0{,}5$) de $0{,}5938$ para $0{,}6130$ com BFGS. Contudo, o ganho de $10\times$ no número de parâmetros ($501 \rightarrow 5\,001$) agrava drasticamente o custo do BFGS ($0{,}71\,\text{s} \rightarrow 67{,}04\,\text{s}$), ao passo que no \textit{Mini-batch GD} ($1{,}67\,\text{s} \rightarrow 3{,}79\,\text{s}$) e no Adam ($1{,}93\,\text{s} \rightarrow 4{,}98\,\text{s}$) o acréscimo temporal é perfeitamente comportável. A Arquitetura~C não supera a Arquitetura~B e apresenta maior variância.
-    \item \textbf{Cardiotocography:} A Arquitetura~B com \textit{Mini-batch GD} obtém o melhor desempenho global ($92{,}02\%$ de exatidão e $0{,}8448$ de \textit{macro}-F1 contra $91{,}74\%$ e $0{,}8345$ na Arq~A), reduzindo a \textit{cross-entropy} de teste de $0{,}1878$ para $0{,}1670$ em apenas $2{,}50\,\text{s}$.
-    \item \textbf{Superação dos \textit{Baselines}:} Em ambos os conjuntos de dados, as redes neuronais superam largamente o classificador da classe maioritária ($+0{,}1435$ de \textit{macro}-F1 no \textit{Bank} e $+0{,}5536$ no \textit{CTG}) e batem a Regressão Logística em capacidade de ordenação e discriminação não linear (ROC-AUC de $0{,}7338$ vs.\ $0{,}7048$ no \textit{Bank}; \textit{macro}-F1 de $0{,}8448$ vs.\ $0{,}7916$ e exatidão de $92{,}02\%$ vs.\ $89{,}72\%$ no \textit{CTG}). No \textit{Bank} com limiar padrão $\tau = 0{,}5$, a Regressão Logística ($0{,}6113$ de \textit{macro}-F1) é competitiva com a Arq~B + BFGS ($0{,}6130$), mas fica substancialmente aquém quando se otimiza o limiar de decisão ($\text{macro-F1} = 0{,}6602$ com Arq~B + Adam).
+    \item \textbf{Bank Marketing:} A Arquitetura~B supera a Arquitetura~A em todos os algoritmos, elevando o ROC-AUC médio de $0{,}7273$ para $0{,}7338$ com \textit{Mini-batch GD} e a \textit{macro}-F1 ($\tau = 0{,}5$) de $0{,}5938$ para $0{,}6130$ com BFGS. Contudo, o ganho de $10\times$ no número de parâmetros ($501 \rightarrow 5\,001$) agrava drasticamente o custo do BFGS ($1{,}79\,\text{s} \rightarrow 196{,}98\,\text{s}$), ao passo que no \textit{Mini-batch GD} ($3{,}02\,\text{s} \rightarrow 6{,}73\,\text{s}$) e no Adam ($3{,}83\,\text{s} \rightarrow 9{,}23\,\text{s}$) o acréscimo temporal é perfeitamente comportável. A Arquitetura~C não supera a Arquitetura~B.
+    \item \textbf{Cardiotocography:} A Arquitetura~B com \textit{Mini-batch GD} obtém o melhor desempenho global ($93{,}08\%$ de exatidão e $0{,}8645$ de \textit{macro}-F1 contra $91{,}77\%$ e $0{,}8371$ na Arq~A), reduzindo a \textit{cross-entropy} de teste de $0{,}1981$ para $0{,}1794$ em apenas $3{,}39\,\text{s}$.
+    \item \textbf{Superação dos \textit{Baselines}:} Em ambos os conjuntos de dados, as redes neuronais superam largamente o classificador da classe maioritária ($+0{,}1435$ de \textit{macro}-F1 no \textit{Bank} e $+0{,}5733$ no \textit{CTG}) e batem a Regressão Logística em capacidade de ordenação e discriminação não linear (ROC-AUC de $0{,}7338$ vs.\ $0{,}7048$ no \textit{Bank}; \textit{macro}-F1 de $0{,}8645$ vs.\ $0{,}8142$ e exatidão de $93{,}08\%$ vs.\ $90{,}97\%$ no \textit{CTG}). No \textit{Bank} com limiar padrão $\tau = 0{,}5$, a Regressão Logística ($0{,}6113$ de \textit{macro}-F1) é competitiva com a Arq~B + BFGS ($0{,}6130$), mas fica substancialmente aquém quando se otimiza o limiar de decisão ($\text{macro-F1} = 0{,}6602$ com Arq~B + Adam).
 \end{itemize}
 
 \subsection{Dinâmica de Convergência, Sensibilidade e Comportamento da Rede Profunda}
@@ -721,8 +765,8 @@ A comparação entre a arquitetura de referência (A, $1$ camada de $10$ neurón
 
 Os três otimizadores exibem perfis de convergência e escalabilidade distintos:
 \begin{itemize}
-    \item \textbf{Velocidade por \textit{epoch-equivalent} vs.\ por segundo:} Medido em \textit{epoch-equivalents}, o BFGS descende mais rapidamente nas primeiras $20$ a $40$ avaliações graças à informação de curvatura de segunda ordem~\cite{b10}. Porém, em tempo real de execução, o custo de manter e atualizar a matriz inversa da Hessiana densa $\mathbf{H} \in \mathbb{R}^{P \times P}$ escala com $\mathcal{O}(P^2)$ em memória e operações vetoriais por passo. Na Arquitetura~B do \textit{Bank} ($P = 5\,001$, ou seja, $\approx 2{,}5 \times 10^7$ entradas em $\mathbf{H}$), cada execução demora $67{,}04\,\text{s}$, um aumento de $94{,}4\times$ face à Arquitetura~A ($P = 501$; $0{,}71\,\text{s}$) para um aumento de $10\times$ nos parâmetros. Em contrapartida, o \textit{Mini-batch GD} e o Adam~\cite{b9} escalam linearmente em $\mathcal{O}(P)$, mantendo tempos abaixo de $7{,}1\,\text{s}$ em todas as arquiteturas.
-    \item \textbf{Comportamento da Arquitetura C (\textit{Deep}):} Com $10$ camadas escondidas $\tanh$, a retropropagação sofre atenuação multiplicativa dos gradientes (\textit{vanishing gradients}) nas camadas iniciais~\cite{b8}, exigindo taxas de aprendizagem mais conservadoras no tuning ($\eta = 4{,}64 \times 10^{-2}$ no GD e $2{,}15 \times 10^{-3}$ no Adam). Embora nenhuma execução tenha divergido numericamente, a Arquitetura~C exibe a maior dispersão entre as $30$ seeds. No \textit{CTG} com BFGS, a combinação de curvatura mal condicionada na rede profunda levou a uma execução degenerada (\textit{pior} $\text{macro-F1} = 0{,}2912$), onde o modelo colapsou para a classe maioritária \textit{Normal}.
+    \item \textbf{Velocidade por \textit{epoch-equivalent} vs.\ por segundo:} Medido em \textit{epoch-equivalents}, o BFGS descende mais rapidamente nas primeiras $20$ a $40$ avaliações graças à informação de curvatura de segunda ordem~\cite{b10}. Porém, em tempo real de execução, o custo de manter e atualizar a matriz inversa da Hessiana densa $\mathbf{H} \in \mathbb{R}^{P \times P}$ escala com $\mathcal{O}(P^2)$ em memória e operações vetoriais por passo. Na Arquitetura~B do \textit{Bank} ($P = 5\,001$, ou seja, $\approx 2{,}5 \times 10^7$ entradas em $\mathbf{H}$), cada execução demora $196{,}98\,\text{s}$, um aumento de $110{,}0\times$ face à Arquitetura~A ($P = 501$; $1{,}79\,\text{s}$) para um aumento de $10\times$ nos parâmetros. Em contrapartida, o \textit{Mini-batch GD} e o Adam~\cite{b9} escalam linearmente em $\mathcal{O}(P)$, mantendo tempos abaixo de $14{,}9\,\text{s}$ em todas as arquiteturas.
+    \item \textbf{Comportamento da Arquitetura C (\textit{Deep}):} Com $10$ camadas escondidas $\tanh$, a retropropagação sofre atenuação multiplicativa dos gradientes (\textit{vanishing gradients}) nas camadas iniciais~\cite{b8}, exigindo taxas de aprendizagem mais conservadoras no tuning ($\eta = 4{,}64 \times 10^{-2}$ no GD e $2{,}15 \times 10^{-3}$ no Adam). Embora nenhuma execução tenha divergido numericamente, a Arquitetura~C exibe a maior dispersão entre as $30$ seeds (especialmente no \textit{CTG} com BFGS, onde a curvatura mal condicionada na rede profunda resultou numa \textit{macro}-F1 mínima de $0{,}7032$).
     \item \textbf{Sobreajuste e Seleção de Época:} No \textit{Bank}, as curvas de treino e validação permanecem próximas (baixo sobreajuste devido ao rácio elevado $n_{\text{treino}}/P$). No \textit{CTG} ($n_{\text{treino}} = 1\,487$), o BFGS \textit{full-batch} sobreajusta acentuadamente após $\approx 30$ \textit{epoch-equivalents}, com a perda de validação a subir enquanto a perda de treino tende para zero. A seleção do \textit{checkpoint} pela menor perda de validação mitiga este fenómeno. Importa notar que o mínimo da \textit{cross-entropy} de validação nem sempre coincide exatamente com o máximo da \textit{macro}-F1 de validação: a entropia cruzada otimiza a calibração probabilística global (dominada pela classe maioritária), enquanto a \textit{macro}-F1 sofre saltos discretos sempre que probabilidades próximas de $0{,}5$ cruzam a fronteira de decisão.
 \end{itemize}
 
@@ -738,13 +782,13 @@ Por essa razão, tanto a \textit{accuracy} como a \textit{micro}-F1 (e a média 
 No que respeita ao ponto de operação prático para cada domínio:
 \begin{itemize}
     \item \textbf{Campanha Bancária (\textit{Bank Marketing}):} O custo de um falso positivo (efetuar uma chamada telefónica a um cliente que recusa) é muito inferior ao custo de oportunidade de perder um subscritor (\textit{falso negativo}). Contudo, reduzir demasiado o limiar sobrecarrega a equipa de contacto. Treinar sem pesos (preservando probabilidades calibradas) e selecionar o limiar na validação ($\bar{\tau}^* \approx 0{,}24$) oferece o melhor compromisso operacional, elevando a \textit{macro}-F1 para $0{,}6602$ com uma perda moderada de exatidão ($89{,}28\% \rightarrow 87{,}68\%$).
-    \item \textbf{Monitorização Fetal (\textit{Cardiotocography}):} Trata-se de um contexto clínico crítico onde um falso negativo na classe \textit{Pathologic} acarreta risco severo para o feto, enquanto um falso positivo apenas motiva exames complementares~\cite{b5}. A perda ponderada por classe ($w_c$) revela-se ideal neste cenário, aumentando a \textit{balanced accuracy} para $89{,}71\%$ e a \textit{macro}-F1 para $0{,}8503$ sem qualquer penalização na exatidão global ($91{,}59\%$).
+    \item \textbf{Monitorização Fetal (\textit{Cardiotocography}):} Trata-se de um contexto clínico crítico onde um falso negativo na classe \textit{Pathologic} acarreta risco severo para o feto, enquanto um falso positivo apenas motiva exames complementares~\cite{b5}. A perda ponderada por classe ($w_c$) revela-se ideal neste cenário, aumentando a \textit{balanced accuracy} para $89{,}91\%$ e a \textit{macro}-F1 para $0{,}8492$ (com \textit{recall} de $90{,}0\%$ em \textit{Pathologic} e $87{,}0\%$ em \textit{Suspect}) e melhorando a exatidão global para $91{,}68\%$.
 \end{itemize}
 
 \subsection{Diferenças Estruturais entre Problemas e Impacto de \texttt{duration}}
 \label{subsec:disc_problems}
 
-Os dois problemas representam extremos complementares da aprendizagem automática tabular: o \textit{Bank Marketing}~\cite{b2,b3} é um problema binário de grande dimensão ($N = 4\,521$, $d = 48$ após codificação \textit{one-hot} de variáveis categóricas), fortemente ruidoso e assimétrico ($11{,}52\%$ positivos), onde a fronteira Bayesiana apresenta elevada sobreposição intrínseca; já o \textit{Cardiotocography}~\cite{b4,b5} é um problema multiclasse ($K = 3$) de menor dimensão ($N = 2\,126$, $d = 21$ variáveis contínuas fisiológicas), com fronteiras de decisão não lineares bem definidas, permitindo às redes neuronais alcançar ROC-AUC superior a $0{,}984$.
+Os dois problemas representam extremos complementares da aprendizagem automática tabular: o \textit{Bank Marketing}~\cite{b2,b3} é um problema binário de grande dimensão ($N = 4\,521$, $d = 48$ após codificação \textit{one-hot} de variáveis categóricas), fortemente ruidoso e assimétrico ($11{,}52\%$ positivos), onde a fronteira Bayesiana apresenta elevada sobreposição intrínseca; já o \textit{Cardiotocography}~\cite{b4,b5} é um problema multiclasse ($K = 3$) de menor dimensão ($N = 2\,126$, $d = 21$ variáveis contínuas fisiológicas), com fronteiras de decisão não lineares bem definidas, permitindo às redes neuronais alcançar ROC-AUC superior a $0{,}983$.
 
 Por fim, a ablação da variável \texttt{duration} no \textit{Bank Marketing} confirmou o seu carácter de fuga de informação temporal (\textit{data leakage})~\cite{b3}: a sua inclusão eleva artificialmente a \textit{macro}-F1 de $0{,}5868$ para $0{,}6958$ e o ROC-AUC de $0{,}7218$ para $0{,}8965$, uma vez que chamadas bem-sucedidas são naturalmente mais longas. A sua exclusão garante um modelo realista e acionável antes da realização da chamada.
 
@@ -755,6 +799,8 @@ Por fim, a ablação da variável \texttt{duration} no \textit{Bank Marketing} c
 Este trabalho desenvolveu, validou e avaliou uma biblioteca modular de redes neuronais totalmente conectadas (\texttt{ann\_lib.py}) implementada de raiz em Python/NumPy a partir da arquitetura base do Assignment~2 em MATLAB/GNU~Octave~\cite{b1}, estendendo-a para classificação binária e multiclasse com formulações numericamente estáveis baseadas em \textit{logits}. A verificação analítica do gradiente por diferenças finitas centradas confirmou erros relativos inferiores a $8{,}5 \times 10^{-5}$ em todas as arquiteturas, e a implementação própria das métricas de avaliação reproduziu os resultados de referência à precisão de máquina ($\sim 10^{-16}$)~\cite{b14}.
 
 A campanha experimental ao longo de $18$ combinações e $30$ inicializações emparelhadas demonstrou que: (i) redes largas de uma camada escondida (Arquitetura~B) oferecem o melhor equilíbrio entre capacidade representacional e estabilidade de treino, superando consistentemente a Regressão Logística e o classificador maioritário; (ii) otimizadores estocásticos de primeira ordem (\textit{Mini-batch GD} e Adam~\cite{b9}) escalam linearmente com o número de parâmetros e beneficiam de regularização implícita em conjuntos pequenos, enquanto o BFGS~\cite{b10} exibe convergência rápida em \textit{epoch-equivalents} mas sofre degradação quadrática de memória/tempo em redes largas e maior risco de sobreajuste; e (iii) o tratamento explícito do desequilíbrio de classes~\cite{b13}, via ajuste do limiar de decisão na validação no \textit{Bank Marketing} e ponderação inversa da frequência na função de custo no \textit{Cardiotocography}, é indispensável para maximizar a deteção das classes minoritárias sem comprometer a utilidade prática dos modelos.
+
+Adicionalmente, a conversão da biblioteca de MATLAB/GNU~Octave para Python/NumPy proporcionou lições práticas fundamentais de engenharia numérica: (a) a indexação base~$0$ com fatias exclusivas (\texttt{theta[a:b]}) e o facto de fatias de \textit{arrays} NumPy constituírem vistas (\textit{views}) e não cópias exigem o uso explícito de \texttt{.copy()} ao guardar os melhores parâmetros; (b) a distinção rigorosa entre produto elemento a elemento (\texttt{*}) e produto matricial (\texttt{@}), bem como entre vetores unidimensionais e matrizes coluna, previne erros silenciosos de \textit{broadcasting}; e (c) o recurso a geradores isolados \texttt{np.random.default\_rng(seed)} e a operações vetorizadas \textit{in-place} garante reprodutibilidade estrita e elevado desempenho computacional.
 
 
 \begin{thebibliography}{00}
