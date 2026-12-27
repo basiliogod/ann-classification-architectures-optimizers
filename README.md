@@ -168,23 +168,59 @@ All models implement fully connected feedforward networks with $\tanh$ hidden ac
 ## Execution Guide
 
 ### Prerequisites
-- **Python 3.12.3** (tested inside a dedicated `.venv` virtual environment).
-- Install dependencies listed in `requirements.txt`:
-  ```bash
-  python3 -m venv .venv
-  source .venv/bin/activate        # On Windows: .venv\Scripts\activate
-  pip install -r requirements.txt
-  ```
+- **Python 3.12** (tested with **Python 3.12.3** inside a dedicated `.venv` virtual environment). Newer releases (e.g., 3.14/3.15) may fail to install prebuilt wheels for some scientific packages.
+  - **Windows (if Python 3.12 is not installed):** install it alongside existing versions via `winget install Python.Python.3.12` (or from [python.org](https://www.python.org/downloads/windows/) with *"Add python.exe to PATH"* checked), then verify with `py -0`.
+- **Git** installed locally.
 
-### Running the Full Pipeline
-1. Clone the repository and navigate to the `src/` directory:
+### Setup & Installation
+1. **Clone the repository and enter the project root:**
    ```bash
    git clone https://github.com/basiliogod/ann-classification-architectures-optimizers.git
-   cd ann-classification-architectures-optimizers/src
+   cd ann-classification-architectures-optimizers
    ```
-2. Ensure the raw datasets are located at `../data/raw/bank.csv` and `../data/raw/CTG.xls`.
-3. Launch Jupyter and run all cells from top to bottom on a clean kernel (**Kernel $\rightarrow$ Restart & Run All**):
+
+2. **Create and activate a `.venv` using Python 3.12:**
+
+   *Linux / macOS:*
    ```bash
+   python3.12 -m venv .venv
+   source .venv/bin/activate
+   ```
+
+   *Windows (Git Bash):*
+   ```bash
+   py -3.12 -m venv .venv
+   source .venv/Scripts/activate
+   ```
+
+   *Windows (PowerShell):*
+   ```powershell
+   py -3.12 -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   ```
+
+   *(Confirm `(.venv)` appears in your prompt and `python --version` reports `Python 3.12.x`.)*
+
+3. **Install dependencies:**
+   ```bash
+   pip install --upgrade pip
+   pip install -r requirements.txt
+   ```
+
+4. **Verify the raw datasets:**
+   Confirm that both files exist in `data/raw/`:
+   - `data/raw/bank.csv`
+   - `data/raw/CTG.xls`
+
+### Running the Full Pipeline
+1. Navigate to `src/` and launch Jupyter:
+   ```bash
+   cd src
    jupyter notebook main_assignment3.ipynb
    ```
-4. All diagnostic tables, gradient verification checks, baseline comparisons, inline figures, and total execution runtime will render directly in the notebook, while processed splits and structured results (`.csv`, `.json`, and `300 dpi` `.png` plots) will be saved automatically under `data/processed/` and `outputs/`.
+   *(Alternatively, open `src/main_assignment3.ipynb` in VS Code and select the `.venv (Python 3.12.x)` kernel.)*
+
+2. Run all cells from top to bottom on a clean kernel (**Kernel $\rightarrow$ Restart & Run All**).
+
+3. **Outputs & runtime:** All diagnostic tables, gradient verification checks, baseline comparisons, inline figures, and total execution runtime will render directly in the notebook. Processed splits and structured results (`.csv`, `.json`, and `300 dpi` `.png` plots) are saved automatically under `data/processed/` and `outputs/`.
+   > **Note:** Running the full 540-run experimental pipeline takes approximately **3h 40m** (`13312 s` in our reference run), primarily due to the dense inverse-Hessian updates in Architecture B + BFGS.
